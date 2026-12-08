@@ -140,9 +140,77 @@ const kThemes = [
   GlassTheme("Графит Pro", Color(0xFFE5E5EA), [Color(0xFF09090B), Color(0xFF1C1C22), Color(0xFF101014)]),
 ];
 
+class GlassTheme {
+  final String name;
+  final Color accent;
+  final List<Color> bg;
+  const GlassTheme(this.name, this.accent, this.bg);
+}
+
+const kThemes = [
+  GlassTheme("Яндекс Золото", Color(0xFFFFCC00), [Color(0xFF0C0C10), Color(0xFF332406), Color(0xFF141824)]),
+  GlassTheme("iOS Океан", Color(0xFF0A84FF), [Color(0xFF050B16), Color(0xFF0B2948), Color(0xFF081A2E)]),
+  GlassTheme("Неон Киберпанк", Color(0xFFFF2D55), [Color(0xFF0D0814), Color(0xFF360B28), Color(0xFF140F2D)]),
+  GlassTheme("Изумруд", Color(0xFF30D158), [Color(0xFF06120C), Color(0xFF0E3321), Color(0xFF081E17)]),
+  GlassTheme("Аметист", Color(0xFFBF5AF2), [Color(0xFF0F081A), Color(0xFF2B104A), Color(0xFF140D29)]),
+  GlassTheme("Графит Pro", Color(0xFFE5E5EA), [Color(0xFF09090B), Color(0xFF1C1C22), Color(0xFF101014)]),
+];
+
 class LiquidGlassApp extends StatelessWidget {
   const LiquidGlassApp({super.key});
   @override
+  Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(useMaterial3: true), home: const MainScreen());
+}
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _animCtrl;
+  final _searchCtrl = TextEditingController();
+  final _tokenCtrl = TextEditingController();
+  int _tab = 0, _themeIdx = 0;
+  double _blur = 24, _opacity = 0.13, _radius = 24, _glare = 0.35;
+  List<YTrack> _favs = [], _searchRes = [];
+  YTrack? _current;
+  bool _loading = false, _loggedIn = false;
+
+  GlassTheme get _th => kThemes[_themeIdx];
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)), Text(t.artist, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 12))])),
+        Icon(liked ? Icons.favorite_rounded : Icons.play_arrow_rounded, color: liked ? _th.accent : Colors.white),
+      ])),
+    );
+  }
+
+  Widget _buildHome() {
+    return ListView(children: [
+      if (!_loggedIn) Padding(padding: const EdgeInsets.only(bottom: 12), child: liquidGlass(onTap: () => setState(() => _tab = 2), child: Row(children: [Icon(Icons.login_rounded, color: _th.accent), const SizedBox(width: 12), const Expanded(child: Text("Войдите в Яндекс Музыку во вкладке Настройки", style: TextStyle(fontWeight: FontWeight.w600)))]))),
+      Row(children: [
+        Expanded(child: liquidGlass(r: _radius * 0.75, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: TextField(controller: _searchCtrl, decoration: const InputDecoration(hintText: "Поиск в Яндекс Музыке...", border: InputBorder.none), onSubmitted: _doSearch))),
+        const SizedBox(width: 8),
+        liquidGlass(r: _radius * 0.75, onTap: () => _doSearch(_searchCtrl.text), child: const Icon(Icons.search_rounded)),
+      ]),
+      const SizedBox(height: 16),
+      liquidGlass(pad: const EdgeInsets.all(20), onTap: _playWave, child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Моя волна", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))]), const SizedBox(height: 4), Text(_loggedIn ? "Поток Яндекс ID • ${_th.name}" : "Требуется вход в Яндекс", style: const TextStyle(color: Colors.white70, fontSize: 13))])),
+        CircleAvatar(radius: 26, backgroundColor: _th.accent, child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 32)),
+      ])),
+      if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
+      const SizedBox(height: 16),
+      ..._searchRes.asMap().entries.map((e) => _trackTile(e.value, _searchRes, e.key)),
+    ]);
+  }
+
+  Widget _buildFavs() {
+    return ListView(children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text("Мне нравится", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), IconButton(icon: const Icon(Icons.sync_rounded), onPressed: _initSession)]),
+      const SizedBox(height: 12),
+      ..._favs.asMap().entries.map((e) => _trackTile(e.value, _favs, e.key, liked: true)),
+    ]);
+  }
   Widget _buildSettings() {
     const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d';
     return ListView(children: [
