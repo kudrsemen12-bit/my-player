@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
@@ -13,6 +14,7 @@ late AudioHandler _audioHandler;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try { await FlutterDisplayMode.setHighRefreshRate(); } catch (_) {}
   _audioHandler = await AudioService.init(
     builder: () => YandexAudioHandler(),
     config: const AudioServiceConfig(
@@ -23,7 +25,6 @@ Future<void> main() async {
   );
   runApp(const LiquidGlassApp());
 }
-
 class YTrack {
   final String id, albumId, title, artist, thumb;
   final int durationMs;
@@ -39,15 +40,28 @@ class YTrack {
   }
 }
 
+class YArtist {
+  final String id, name, cover;
+  YArtist({required this.id, required this.name, required this.cover});
+  factory YArtist.fromJson(Map<String, dynamic> j) {
+    final a = j.containsKey('artist') ? j['artist'] : j;
+    final c = (a['cover']?['uri'] ?? a['ogImage'] ?? '').toString();
+    final url = c.isNotEmpty ? 'https://${c.replaceAll('%%', '300x300')}' : 'https://yandex.ru';
+    return YArtist(id: a['id'].toString(), name: a['name']?.toString() ?? 'Артист', cover: url);
+  }
+}
+
 class YandexApi {
   static String token = '';
   static String uid = '';
+  static bool highQuality = true;
   static Map<String, String> get _h => {'Authorization': 'OAuth $token', 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'User-Agent': 'Yandex-Music-API'};
+  static Uri _u(String path, [Map<String, String>? q]) => Uri.https('api.music.yandex.net', path, q);
 
   static Future<bool> initAccount(String t) async {
     token = t.trim();
     if (token.isEmpty) return false;
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/account/status'), headers: _h);
+    final res = await http.get(_u('/account/status'), headers: _h);
     if (res.statusCode == 200) {
       uid = jsonDecode(utf8.decode(res.bodyBytes))['result']?['account']?['uid']?.toString() ?? '';
       return uid.isNotEmpty;
@@ -56,39 +70,64 @@ class YandexApi {
   }
 
   static Future<String?> getDirectAudioUrl(String trackId) async {
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/tracks/$trackId/download-info'), headers: _h);
+    final res = await http.get(_u('/tracks/$trackId/download-info'), headers: _h);
     if (res.statusCode != 200) return null;
     final list = (jsonDecode(utf8.decode(res.bodyBytes))['result'] as List?) ?? [];
     if (list.isEmpty) return null;
     list.sort((a, b) => ((b['bitrateInKbps'] as num?) ?? 0).compareTo((a['bitrateInKbps'] as num?) ?? 0));
-    final xml = jsonDecode(utf8.decode((await http.get(Uri.parse('${list[0]['downloadInfoUrl']}&format=json'), headers: _h)).bodyBytes));
+    final chosen = highQuality ? list.first : list.last;
+    final xml = jsonDecode(utf8.decode((await http.get(Uri.parse('${chosen['downloadInfoUrl']}&format=json'), headers: _h)).bodyBytes));
     final sign = md5.convert(utf8.encode('XGRlBW9FXlekgbPrRHuSiA${xml['path'].substring(1)}${xml['s']}')).toString();
     return 'https://${xml['host']}/get-mp3/$sign/${xml['ts']}${xml['path']}';
   }
+  static Future<void> setWaveSettings({String? mood, String? diversity, String? language}) async {
+    final body = <String, dynamic>{};
+    if (mood != null && mood != 'all') body['moodEnergy'] = mood;
+    if (diversity != null && diversity != 'default') body['diversity'] = diversity;
+    if (language != null && language != 'any') body['language'] = language;
+    await http.post(_u('/rotor/station/user:onyourwave/settings2'), headers: {..._h, 'Content-Type': 'application/json'}, body: jsonEncode(body));
+  }
 
-  static Future<List<YTrack>> getMyWave({String? lastId}) async {
-    final q = lastId != null ? '?queue=$lastId' : '';
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/rotor/station/user:onyourwave/tracks$q'), headers: _h);
+  static Future<List<YTrack>> getWave({String station = 'user:onyourwave', String? lastId}) async {
+    final res = await http.get(_u('/rotor/station/$station/tracks', lastId != null ? {'queue': lastId} : null), headers: _h);
     if (res.statusCode != 200) return [];
     return ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['sequence'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList();
   }
 
-  static Future<List<YTrack>> getLikes() async {
+  static Future<List<YTrack>> getAllLikes() async {
     if (uid.isEmpty) return [];
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks'), headers: _h);
+    final res = await http.get(_u('/users/$uid/likes/tracks'), headers: _h);
     if (res.statusCode != 200) return [];
-    final ids = ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['library']?['tracks'] as List?) ?? []).take(40).map((e) => '${e['id']}:${e['albumId']}').join(',');
-    if (ids.isEmpty) return [];
-    final full = await http.post(Uri.parse('https://api.music.yandex.net/tracks'), headers: _h, body: {'track-ids': ids});
-    return full.statusCode == 200 ? ((jsonDecode(utf8.decode(full.bodyBytes))['result'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList() : [];
+    final raw = (jsonDecode(utf8.decode(res.bodyBytes))['result']?['library']?['tracks'] as List?) ?? [];
+    final allIds = raw.map((e) => '${e['id']}:${e['albumId']}').toList();
+    final List<YTrack> result = [];
+    for (var i = 0; i < allIds.length; i += 100) {
+      final chunk = allIds.sublist(i, math.min(i + 100, allIds.length)).join(',');
+      final full = await http.post(_u('/tracks'), headers: _h, body: {'track-ids': chunk});
+      if (full.statusCode == 200) result.addAll(((jsonDecode(utf8.decode(full.bodyBytes))['result'] as List?) ?? []).map((e) => YTrack.fromJson(e)));
+    }
+    return result;
+  }
+
+  static Future<List<YArtist>> getFavArtists() async {
+    if (uid.isEmpty) return [];
+    final res = await http.get(_u('/users/$uid/likes/artists'), headers: _h);
+    if (res.statusCode != 200) return [];
+    return ((jsonDecode(utf8.decode(res.bodyBytes))['result'] as List?) ?? []).map((e) => YArtist.fromJson(e)).toList();
+  }
+
+  static Future<List<YTrack>> getTopChart() async {
+    final res = await http.get(_u('/landing3/chart'), headers: _h);
+    if (res.statusCode != 200) return [];
+    return ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['chart']?['tracks'] as List?) ?? []).take(20).map((e) => YTrack.fromJson(e)).toList();
   }
 
   static Future<void> toggleLike(YTrack t, bool add) async {
-    if (uid.isNotEmpty) await http.post(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks/${add ? 'add-multiple' : 'remove'}'), headers: _h, body: {'track-ids': '${t.id}:${t.albumId}'});
+    if (uid.isNotEmpty) await http.post(_u('/users/$uid/likes/tracks/${add ? 'add-multiple' : 'remove'}'), headers: _h, body: {'track-ids': '${t.id}:${t.albumId}'});
   }
 
   static Future<List<YTrack>> search(String q) async {
-    final res = await http.get(Uri.https('api.music.yandex.net', '/search', {'text': q, 'page': '0', 'type': 'track'}), headers: _h);
+    final res = await http.get(_u('/search', {'text': q, 'page': '0', 'type': 'track'}), headers: _h);
     return res.statusCode == 200 ? ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['tracks']?['results'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList() : [];
   }
 }
@@ -140,7 +179,6 @@ const kThemes = [
   GlassTheme("Графит Pro", Color(0xFFE5E5EA), [Color(0xFF09090B), Color(0xFF1C1C22), Color(0xFF101014)]),
 ];
 
-
 class LiquidGlassApp extends StatelessWidget {
   const LiquidGlassApp({super.key});
   @override
@@ -156,12 +194,15 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateMixin {
   late AnimationController _animCtrl;
   final _searchCtrl = TextEditingController();
+  final _favFilterCtrl = TextEditingController();
   final _tokenCtrl = TextEditingController();
   int _tab = 0, _themeIdx = 0;
-  double _blur = 24, _opacity = 0.13, _radius = 24, _glare = 0.35;
-  List<YTrack> _favs = [], _searchRes = [];
+  double _blur = 18, _opacity = 0.13, _radius = 24, _glare = 0.35;
+  String _waveMood = 'all', _waveDiv = 'default', _waveLang = 'any', _favQuery = '';
+  bool _loading = false, _loggedIn = false, _autoWave = false, _hq = true, _highHz = true;
+  List<YTrack> _favs = [], _searchRes = [], _topChart = [];
+  List<YArtist> _artists = [];
   YTrack? _current;
-  bool _loading = false, _loggedIn = false;
 
   GlassTheme get _th => kThemes[_themeIdx];
 
@@ -178,26 +219,39 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
   @override
   void dispose() { _animCtrl.dispose(); super.dispose(); }
 
+  Future<void> _applyHz() async {
+    try { if (_highHz) { await FlutterDisplayMode.setHighRefreshRate(); } else { await FlutterDisplayMode.setLowRefreshRate(); } } catch (_) {}
+  }
+
   Future<void> _initSession() async {
     final p = await SharedPreferences.getInstance();
     setState(() {
-      _themeIdx = p.getInt('th') ?? 0; _blur = p.getDouble('blur') ?? 24;
-      _opacity = p.getDouble('op') ?? 0.13; _radius = p.getDouble('rad') ?? 24; _glare = p.getDouble('glare') ?? 0.35;
+      _themeIdx = p.getInt('th') ?? 0; _blur = p.getDouble('blur') ?? 18;
+      _opacity = p.getDouble('op') ?? 0.13; _radius = p.getDouble('rad') ?? 24;
+      _glare = p.getDouble('glare') ?? 0.35; _autoWave = p.getBool('auto') ?? false;
+      _hq = p.getBool('hq') ?? true; _highHz = p.getBool('hz') ?? true; YandexApi.highQuality = _hq;
     });
+    _applyHz();
     final savedToken = p.getString('ym_token') ?? '';
     if (savedToken.isNotEmpty) {
       _tokenCtrl.text = savedToken;
       if (await YandexApi.initAccount(savedToken)) {
-        final likes = await YandexApi.getLikes();
-        if (mounted) setState(() { _loggedIn = true; _favs = likes; });
+        setState(() { _loggedIn = true; _loading = true; });
+        final res = await Future.wait([YandexApi.getAllLikes(), YandexApi.getFavArtists(), YandexApi.getTopChart()]);
+        if (mounted) {
+          setState(() { _favs = res[0] as List<YTrack>; _artists = res[1] as List<YArtist>; _topChart = res[2] as List<YTrack>; _loading = false; });
+          if (_autoWave && _current == null) _playWave();
+        }
       }
     }
   }
 
   Future<void> _saveUi() async {
     final p = await SharedPreferences.getInstance();
-    await p.setInt('th', _themeIdx); await p.setDouble('blur', _blur);
-    await p.setDouble('op', _opacity); await p.setDouble('rad', _radius); await p.setDouble('glare', _glare);
+    await p.setInt('th', _themeIdx); await p.setDouble('blur', _blur); await p.setDouble('op', _opacity);
+    await p.setDouble('rad', _radius); await p.setDouble('glare', _glare);
+    await p.setBool('auto', _autoWave); await p.setBool('hq', _hq); await p.setBool('hz', _highHz);
+    YandexApi.highQuality = _hq; _applyHz();
   }
 
   Future<void> _saveToken(String t) async {
@@ -205,8 +259,8 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
     if (await YandexApi.initAccount(t)) {
       final p = await SharedPreferences.getInstance();
       await p.setString('ym_token', t.trim());
-      final likes = await YandexApi.getLikes();
-      setState(() { _loggedIn = true; _favs = likes; _loading = false; _tab = 0; });
+      await _initSession();
+      setState(() => _tab = 0);
     } else {
       setState(() => _loading = false);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Неверный токен Яндекс Музыки')));
@@ -219,10 +273,11 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
     await YandexApi.toggleLike(t, !exists);
   }
 
-  Future<void> _playWave() async {
+  Future<void> _playWave([String station = 'user:onyourwave']) async {
     if (!_loggedIn) { setState(() => _tab = 2); return; }
     setState(() => _loading = true);
-    final wave = await YandexApi.getMyWave(lastId: _current?.id);
+    if (station == 'user:onyourwave') await YandexApi.setWaveSettings(mood: _waveMood, diversity: _waveDiv, language: _waveLang);
+    final wave = await YandexApi.getWave(station: station, lastId: _current?.id);
     setState(() { _searchRes = wave; _loading = false; });
     if (wave.isNotEmpty) (_audioHandler as YandexAudioHandler).playTrack(wave[0], newQueue: wave, index: 0);
   }
@@ -239,11 +294,9 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
 
   Widget liquidGlass({required Widget child, double? r, EdgeInsets? pad, VoidCallback? onTap}) {
     final rad = r ?? _radius;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(rad), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.28), blurRadius: 20, offset: const Offset(0, 8))]),
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: onTap,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(rad),
           child: BackdropFilter(
@@ -262,6 +315,32 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
       ),
     );
   }
+  void _openWaveSheet() {
+    showModalBottomSheet(
+      context: context, backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setM) => Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(gradient: LinearGradient(colors: _th.bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text("Настройка Моей волны", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            const Text("Настроение", style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Wrap(spacing: 8, children: {'all': 'Любое', 'active': 'Бодрое', 'fun': 'Веселое', 'calm': 'Спокойное', 'sad': 'Грустное'}.entries.map((e) => ChoiceChip(label: Text(e.value), selected: _waveMood == e.key, selectedColor: _th.accent.withOpacity(0.4), onSelected: (_) { setState(() => _waveMood = e.key); setM(() {}); })).toList()),
+            const SizedBox(height: 10),
+            const Text("Характер", style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Wrap(spacing: 8, children: {'default': 'По умолчанию', 'favorite': 'Любимое', 'discover': 'Незнакомое', 'popular': 'Популярное'}.entries.map((e) => ChoiceChip(label: Text(e.value), selected: _waveDiv == e.key, selectedColor: _th.accent.withOpacity(0.4), onSelected: (_) { setState(() => _waveDiv = e.key); setM(() {}); })).toList()),
+            const SizedBox(height: 10),
+            const Text("Язык", style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Wrap(spacing: 8, children: {'any': 'Любой', 'russian': 'Русский', 'not-russian': 'Иностранный', 'without-words': 'Без слов'}.entries.map((e) => ChoiceChip(label: Text(e.value), selected: _waveLang == e.key, selectedColor: _th.accent.withOpacity(0.4), onSelected: (_) { setState(() => _waveLang = e.key); setM(() {}); })).toList()),
+            const SizedBox(height: 14),
+            SizedBox(width: double.infinity, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _th.accent, foregroundColor: Colors.black), onPressed: () { Navigator.pop(ctx); _playWave(); }, child: const Text("Запустить с этим вайбом", style: TextStyle(fontWeight: FontWeight.bold)))),
+          ]),
+        ),
+      ),
+    );
+  }
+
   void _openFullPlayer() {
     if (_current == null) return;
     final p = (_audioHandler as YandexAudioHandler).player;
@@ -273,7 +352,7 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
           decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _th.bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(34))),
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32), onPressed: () => Navigator.pop(ctx)), const Text("Моя волна • Яндекс", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)), const SizedBox(width: 40)]),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32), onPressed: () => Navigator.pop(ctx)), const Text("Моя волна • Яндекс", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)), IconButton(icon: const Icon(Icons.tune_rounded), onPressed: () { Navigator.pop(ctx); _openWaveSheet(); })]),
             ClipRRect(borderRadius: BorderRadius.circular(_radius), child: Image.network(_current!.thumb, width: 280, height: 280, fit: BoxFit.cover)),
             Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), Text(_current!.artist, maxLines: 1, style: const TextStyle(fontSize: 15, color: Colors.white70))])),
@@ -296,13 +375,12 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
                 IconButton(icon: const Icon(Icons.skip_next_rounded, size: 42), onPressed: _audioHandler.skipToNext),
               ]);
             }),
-            liquidGlass(onTap: () { Navigator.pop(ctx); _playWave(); }, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Дальше по Моей волне")])),
+            liquidGlass(onTap: () { Navigator.pop(ctx); _playWave('track:${_current!.id}'); }, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), Flexible(child: Text("Волна по треку: ${_current!.title}", maxLines: 1, overflow: TextOverflow.ellipsis))])),
           ]),
         ),
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -348,31 +426,67 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         liquidGlass(r: _radius * 0.75, onTap: () => _doSearch(_searchCtrl.text), child: const Icon(Icons.search_rounded)),
       ]),
       const SizedBox(height: 16),
-      liquidGlass(pad: const EdgeInsets.all(20), onTap: _playWave, child: Row(children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Моя волна", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))]), const SizedBox(height: 4), Text(_loggedIn ? "Поток Яндекс ID • ${_th.name}" : "Требуется вход в Яндекс", style: const TextStyle(color: Colors.white70, fontSize: 13))])),
-        CircleAvatar(radius: 26, backgroundColor: _th.accent, child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 32)),
-      ])),
+      liquidGlass(
+        pad: const EdgeInsets.all(20), onTap: _playWave,
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Моя волна", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))]),
+            const SizedBox(height: 4),
+            Text("Вайб: $_waveMood • $_waveDiv", style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ])),
+          IconButton(icon: const Icon(Icons.tune_rounded), onPressed: _openWaveSheet),
+          CircleAvatar(radius: 26, backgroundColor: _th.accent, child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 32)),
+        ]),
+      ),
       if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
-      const SizedBox(height: 16),
-      ..._searchRes.asMap().entries.map((e) => _trackTile(e.value, _searchRes, e.key)),
+      if (_artists.isNotEmpty) ...[
+        const SizedBox(height: 18),
+        const Text("Любимые артисты", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        SizedBox(height: 112, child: ListView.separated(
+          scrollDirection: Axis.horizontal, itemCount: _artists.length, separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => GestureDetector(
+            onTap: () => _playWave('artist:${_artists[i].id}'),
+            child: SizedBox(width: 82, child: Column(children: [
+              CircleAvatar(radius: 36, backgroundImage: NetworkImage(_artists[i].cover)),
+              const SizedBox(height: 6),
+              Text(_artists[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+            ])),
+          ),
+        )),
+      ],
+      if (_searchRes.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        const Text("Поток / Поиск", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        ..._searchRes.asMap().entries.map((e) => _trackTile(e.value, _searchRes, e.key)),
+      ],
+      if (_topChart.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        const Text("Топ по прослушиваниям", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        ..._topChart.asMap().entries.map((e) => _trackTile(e.value, _topChart, e.key)),
+      ],
     ]);
   }
 
   Widget _buildFavs() {
+    final filtered = _favQuery.isEmpty ? _favs : _favs.where((t) => t.title.toLowerCase().contains(_favQuery) || t.artist.toLowerCase().contains(_favQuery)).toList();
     return ListView(children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text("Мне нравится", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), IconButton(icon: const Icon(Icons.sync_rounded), onPressed: _initSession)]),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text("Мне нравится (${_favs.length})", style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), IconButton(icon: const Icon(Icons.sync_rounded), onPressed: _initSession)]),
+      const SizedBox(height: 8),
+      liquidGlass(r: _radius * 0.75, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 2), child: TextField(controller: _favFilterCtrl, decoration: const InputDecoration(hintText: "Фильтр по моим трекам...", border: InputBorder.none, icon: Icon(Icons.search_rounded, size: 20)), onChanged: (v) => setState(() => _favQuery = v.trim().toLowerCase()))),
       const SizedBox(height: 12),
-      ..._favs.asMap().entries.map((e) => _trackTile(e.value, _favs, e.key, liked: true)),
+      ...filtered.asMap().entries.map((e) => _trackTile(e.value, filtered, e.key, liked: true)),
     ]);
   }
-
   Widget _buildSettings() {
     const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d';
     return ListView(children: [
-      const Text("Кастомизация Liquid Glass", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const Text("Настройки и 120 Гц", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
       const SizedBox(height: 14),
       liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text("Цветовая тема интерфейса", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        const Text("Цветовая тема Liquid Glass", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
         const SizedBox(height: 10),
         Wrap(spacing: 10, runSpacing: 10, children: kThemes.asMap().entries.map((e) {
           final sel = e.key == _themeIdx;
@@ -388,13 +502,20 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         }).toList()),
         const Divider(height: 24, color: Colors.white12),
         Text("Размытие стекла (Blur): ${_blur.toInt()}"),
-        Slider(value: _blur, min: 0, max: 40, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); }),
+        Slider(value: _blur, min: 0, max: 35, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); }),
         Text("Плотность стекла: ${(_opacity * 100).toInt()}%"),
         Slider(value: _opacity, min: 0.04, max: 0.30, activeColor: _th.accent, onChanged: (v) { setState(() => _opacity = v); _saveUi(); }),
         Text("Скругление углов: ${_radius.toInt()}"),
         Slider(value: _radius, min: 10, max: 34, activeColor: _th.accent, onChanged: (v) { setState(() => _radius = v); _saveUi(); }),
         Text("Свечение граней (Блик): ${(_glare * 100).toInt()}%"),
         Slider(value: _glare, min: 0.05, max: 0.70, activeColor: _th.accent, onChanged: (v) { setState(() => _glare = v); _saveUi(); }),
+      ])),
+      const SizedBox(height: 16),
+      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("Экран и Звук", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Максимальная герцовка (120 Гц)"), activeColor: _th.accent, value: _highHz, onChanged: (v) { setState(() => _highHz = v); _saveUi(); }),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Максимальный битрейт (320 kbps)"), activeColor: _th.accent, value: _hq, onChanged: (v) { setState(() => _hq = v); _saveUi(); }),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Автозапуск Моей волны при входе"), activeColor: _th.accent, value: _autoWave, onChanged: (v) { setState(() => _autoWave = v); _saveUi(); }),
       ])),
       const SizedBox(height: 16),
       liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
