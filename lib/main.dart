@@ -217,10 +217,6 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
   @override
   void dispose() { _animCtrl.dispose(); super.dispose(); }
 
-  Future<void> _applyHz() async {
-    try { if (_highHz) { await // 120Hz native } else { await // 60Hz native } } catch (_) {}
-  }
-
   Future<void> _initSession() async {
     final p = await SharedPreferences.getInstance();
     setState(() {
