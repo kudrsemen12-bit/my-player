@@ -96,7 +96,7 @@ class YandexApi {
       final raw = utf8.decode((await http.get(Uri.parse(dlUrl))).bodyBytes);
       final List<LyricLine> lines = [];
       final reg = RegExp(r'\[(\d+):(\d+)\.(\d+)\](.*)');
-      for (final l in raw.splitlines()) {
+      for (final l in raw.split('\n')) {
         final m = reg.firstMatch(l);
         if (m != null) {
           final text = m.group(4)!.trim();
@@ -705,7 +705,6 @@ class _MainScreenState extends State<MainScreen> {
       liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_loggedIn ? "Аккаунт Яндекс ID: ${YandexApi.uid}" : "Авторизация Яндекс Музыки", style: TextStyle(fontWeight: FontWeight.w600, color: _loggedIn ? Colors.greenAccent : Colors.white)),
         const SizedBox(height: 8),
-cat << 'EOF' >> lib/main.dart
         ElevatedButton.icon(icon: const Icon(Icons.copy_rounded), label: const Text("Скопировать ссылку входа"), onPressed: () { Clipboard.setData(const ClipboardData(text: authUrl)); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ссылка скопирована!'))); }),
         TextField(controller: _tokenCtrl, decoration: const InputDecoration(hintText: "Токен y0_...")),
         const SizedBox(height: 8),
