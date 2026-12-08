@@ -43,6 +43,12 @@ jobs:
           gs = open(g).read()
           gs = gs.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.create(\"release\") { storeFile = file(\"release.jks\"); storePassword = \"123456\"; keyAlias = \"glasskey\"; keyPassword = \"123456\" }")
           gs = gs.replace("signingConfig signingConfigs.debug", "signingConfigs { release { storeFile file(\"release.jks\"); storePassword \"123456\"; keyAlias \"glasskey\"; keyPassword \"123456\" } }; buildTypes { release { signingConfig signingConfigs.release } }")
+          import glob
+          ma = glob.glob("android/app/src/main/kotlin/**/MainActivity.kt", recursive=True)
+          if ma:
+              kt = open(ma[0]).read()
+              kt = kt.replace("AudioServiceActivity()", "AudioServiceActivity() { override fun onCreate(savedInstanceState: android.os.Bundle?) { super.onCreate(savedInstanceState); if (android.os.Build.VERSION.SDK_INT >= 30) { val m = display?.supportedModes?.maxByOrNull { it.refreshRate }; if (m != null) window.attributes = window.attributes.apply { preferredDisplayModeId = m.modeId } } } }")
+              open(ma[0], "w").write(kt)
           open(g, "w").write(gs)
           '
       - name: Build APK

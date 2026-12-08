@@ -14,7 +14,6 @@ dependencies:
   http: ^1.2.2
   crypto: ^3.0.5
   shared_preferences: ^2.3.2
-  flutter_displaymode: ^0.6.0
 
 flutter:
   uses-material-design: true

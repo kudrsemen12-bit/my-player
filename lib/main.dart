@@ -4,7 +4,6 @@ import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
@@ -14,7 +13,7 @@ late AudioHandler _audioHandler;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try { await FlutterDisplayMode.setHighRefreshRate(); } catch (_) {}
+  try { await // 120Hz native } catch (_) {}
   _audioHandler = await AudioService.init(
     builder: () => YandexAudioHandler(),
     config: const AudioServiceConfig(
@@ -220,7 +219,7 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
   void dispose() { _animCtrl.dispose(); super.dispose(); }
 
   Future<void> _applyHz() async {
-    try { if (_highHz) { await FlutterDisplayMode.setHighRefreshRate(); } else { await FlutterDisplayMode.setLowRefreshRate(); } } catch (_) {}
+    try { if (_highHz) { await // 120Hz native } else { await // 60Hz native } } catch (_) {}
   }
 
   Future<void> _initSession() async {
