@@ -90,22 +90,30 @@ class YandexApi {
       final ts = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
       final sign = base64Encode(Hmac(sha256, utf8.encode('p93jhgh689SBReK6ghtw62')).convert(utf8.encode('$trackId$ts')).bytes);
       final res = await http.get(_u('/tracks/$trackId/lyrics', {'format': 'LRC', 'timeStamp': ts, 'sign': sign}), headers: _h);
-      if (res.statusCode != 200) return [];
-      final dlUrl = jsonDecode(utf8.decode(res.bodyBytes))['result']?['downloadUrl']?.toString();
-      if (dlUrl == null || dlUrl.isEmpty) return [];
-      final raw = utf8.decode((await http.get(Uri.parse(dlUrl))).bodyBytes);
-      final List<LyricLine> lines = [];
-      final reg = RegExp(r'\[(\d+):(\d+)\.(\d+)\](.*)');
-      for (final l in raw.split('\n')) {
-        final m = reg.firstMatch(l);
-        if (m != null) {
-          final text = m.group(4)!.trim();
-          if (text.isNotEmpty) lines.add(LyricLine(Duration(minutes: int.parse(m.group(1)!), seconds: int.parse(m.group(2)!), milliseconds: int.parse(m.group(3)!.padRight(3, '0').substring(0, 3))), text));
-        } else if (l.trim().isNotEmpty && !l.startsWith('[')) {
-          lines.add(LyricLine(Duration.zero, l.trim()));
+      if (res.statusCode == 200) {
+        final dlUrl = jsonDecode(utf8.decode(res.bodyBytes))['result']?['downloadUrl']?.toString();
+        if (dlUrl != null && dlUrl.isNotEmpty) {
+          final raw = utf8.decode((await http.get(Uri.parse(dlUrl))).bodyBytes);
+          final List<LyricLine> lines = [];
+          final reg = RegExp(r'\[(\d+):(\d+)\.(\d+)\](.*)');
+          for (final l in raw.split('\n')) {
+            final m = reg.firstMatch(l);
+            if (m != null) {
+              final text = m.group(4)!.trim();
+              if (text.isNotEmpty) lines.add(LyricLine(Duration(minutes: int.parse(m.group(1)!), seconds: int.parse(m.group(2)!), milliseconds: int.parse(m.group(3)!.padRight(3, '0').substring(0, 3))), text));
+            } else if (l.trim().isNotEmpty && !l.startsWith('[')) {
+              lines.add(LyricLine(Duration.zero, l.trim()));
+            }
+          }
+          if (lines.isNotEmpty) return lines;
         }
       }
-      return lines;
+      final sup = await http.get(_u('/tracks/$trackId/supplement'), headers: _h);
+      if (sup.statusCode == 200) {
+        final txt = jsonDecode(utf8.decode(sup.bodyBytes))['result']?['lyrics']?['fullLyrics']?.toString() ?? '';
+        if (txt.isNotEmpty) return txt.split('\n').where((e) => e.trim().isNotEmpty).map((e) => LyricLine(Duration.zero, e.trim())).toList();
+      }
+      return [];
     } catch (_) { return []; }
   }
 
@@ -187,6 +195,64 @@ class YandexAudioHandler extends BaseAudioHandler with SeekHandler {
   @override Future<void> skipToPrevious() async { if (curIdx - 1 >= 0) { curIdx--; await playTrack(queueList[curIdx]); } }
 }
 
+class LiquidGlassSlider extends StatelessWidget {
+  final double progress;
+  final Color accent;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+  const LiquidGlassSlider({super.key, required this.progress, required this.accent, required this.onChanged, required this.onChangeEnd});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, box) {
+      final w = box.maxWidth;
+      final p = progress.clamp(0.0, 1.0);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => onChanged((d.localPosition.dx / w).clamp(0.0, 1.0)),
+        onHorizontalDragEnd: (_) => onChangeEnd(p),
+        onTapDown: (d) => onChangeEnd((d.localPosition.dx / w).clamp(0.0, 1.0)),
+        child: SizedBox(
+          height: 36,
+          child: Stack(alignment: Alignment.centerLeft, children: [
+            Container(
+              height: 12,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: Colors.white.withOpacity(0.10),
+                border: Border.all(color: Colors.white.withOpacity(0.28), width: 1.2),
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 8, offset: const Offset(0, 3))],
+              ),
+            ),
+            Container(
+              width: (w * p).clamp(12.0, w),
+              height: 12,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withOpacity(0.75), accent, accent.withOpacity(0.7)]),
+                border: Border.all(color: Colors.white.withOpacity(0.55), width: 1),
+                boxShadow: [BoxShadow(color: accent.withOpacity(0.55), blurRadius: 12)],
+              ),
+            ),
+            Positioned(
+              left: (w * p - 12).clamp(0.0, w - 24),
+              child: Container(
+                width: 24, height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(center: const Alignment(-0.3, -0.3), colors: [Colors.white.withOpacity(0.95), accent.withOpacity(0.75), Colors.white.withOpacity(0.25)]),
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: [BoxShadow(color: accent.withOpacity(0.65), blurRadius: 14), BoxShadow(color: Colors.black.withOpacity(0.45), blurRadius: 6, offset: const Offset(0, 3))],
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+    });
+  }
+}
+
 class SoundCloudWave extends StatelessWidget {
   final double progress;
   final Color activeColor;
@@ -255,9 +321,11 @@ class _MainScreenState extends State<MainScreen> {
   final _favFilterCtrl = TextEditingController();
   final _tokenCtrl = TextEditingController();
   int _tab = 0, _themeIdx = 0, _playerStyle = 0;
-  double _blur = 18, _opacity = 0.14, _radius = 26, _glare = 0.45, _depth3d = 1.1;
+  double _blur = 18, _opacity = 0.10, _radius = 26, _glare = 0.45, _depth3d = 1.15;
+  double _dockDragX = -1.0;
+  bool _dockDragging = false;
   String _waveMood = 'all', _waveDiv = 'default', _waveLang = 'any', _favQuery = '';
-  bool _loading = false, _loggedIn = false, _autoWave = false, _hq = true;
+  bool _loading = false, _loggedIn = false, _autoWave = false, _hq = true, _autoScrollLyrics = true;
   List<YTrack> _favs = [], _searchRes = [], _topChart = [];
   List<YArtist> _artists = [];
   List<LyricLine> _lyrics = [];
@@ -285,10 +353,11 @@ class _MainScreenState extends State<MainScreen> {
     final p = await SharedPreferences.getInstance();
     setState(() {
       _themeIdx = p.getInt('th') ?? 0; _playerStyle = p.getInt('pstyle') ?? 0;
-      _blur = p.getDouble('blur') ?? 18; _opacity = p.getDouble('op') ?? 0.14;
+      _blur = p.getDouble('blur') ?? 18; _opacity = p.getDouble('op') ?? 0.10;
       _radius = p.getDouble('rad') ?? 26; _glare = p.getDouble('glare') ?? 0.45;
-      _depth3d = p.getDouble('d3d') ?? 1.1; _autoWave = p.getBool('auto') ?? false;
-      _hq = p.getBool('hq') ?? true; YandexApi.highQuality = _hq;
+      _depth3d = p.getDouble('d3d') ?? 1.15; _autoWave = p.getBool('auto') ?? false;
+      _hq = p.getBool('hq') ?? true; _autoScrollLyrics = p.getBool('aslyr') ?? true;
+      YandexApi.highQuality = _hq;
     });
     final savedToken = p.getString('ym_token') ?? '';
     if (savedToken.isNotEmpty) {
@@ -310,7 +379,8 @@ class _MainScreenState extends State<MainScreen> {
     await p.setDouble('blur', _blur); await p.setDouble('op', _opacity);
     await p.setDouble('rad', _radius); await p.setDouble('glare', _glare);
     await p.setDouble('d3d', _depth3d); await p.setBool('auto', _autoWave);
-    await p.setBool('hq', _hq); YandexApi.highQuality = _hq;
+    await p.setBool('hq', _hq); await p.setBool('aslyr', _autoScrollLyrics);
+    YandexApi.highQuality = _hq;
   }
 
   Future<void> _saveToken(String t) async {
@@ -360,8 +430,8 @@ class _MainScreenState extends State<MainScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(rad),
             boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity((0.42 * _depth3d).clamp(0.1, 0.85)), blurRadius: 24 * _depth3d, offset: Offset(0, 10 * _depth3d)),
-              if (glow) BoxShadow(color: _th.accent.withOpacity((0.24 * _depth3d).clamp(0.05, 0.6)), blurRadius: 28, spreadRadius: -2),
+              BoxShadow(color: Colors.black.withOpacity((0.40 * _depth3d).clamp(0.1, 0.85)), blurRadius: 22 * _depth3d, offset: Offset(0, 9 * _depth3d)),
+              if (glow) BoxShadow(color: _th.accent.withOpacity((0.22 * _depth3d).clamp(0.05, 0.6)), blurRadius: 26, spreadRadius: -2),
             ],
           ),
           child: ClipRRect(
@@ -375,12 +445,12 @@ class _MainScreenState extends State<MainScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft, end: Alignment.bottomRight, stops: const [0.0, 0.45, 1.0],
                     colors: [
-                      Colors.white.withOpacity((_opacity + _glare * 0.24).clamp(0.05, 0.58)),
-                      Colors.white.withOpacity(_opacity * 0.65),
-                      Colors.white.withOpacity((_opacity + _glare * 0.08).clamp(0.03, 0.35)),
+                      Colors.white.withOpacity((_opacity + _glare * 0.20).clamp(0.04, 0.50)),
+                      Colors.white.withOpacity(_opacity * 0.55),
+                      Colors.white.withOpacity((_opacity + _glare * 0.06).clamp(0.02, 0.30)),
                     ],
                   ),
-                  border: Border.all(color: Colors.white.withOpacity((_glare + 0.12).clamp(0.1, 0.9)), width: 1.5),
+                  border: Border.all(color: Colors.white.withOpacity((_glare + 0.12).clamp(0.1, 0.9)), width: 1.4),
                 ),
                 child: child,
               ),
@@ -419,8 +489,10 @@ class _MainScreenState extends State<MainScreen> {
   void _openFullPlayer() {
     if (_current == null) return;
     final p = (_audioHandler as YandexAudioHandler).player;
+    final lyrCtrl = ScrollController();
     bool showLyrics = false;
-    double? dragMs;
+    double? dragRatio;
+    int lastScrolledIdx = -1;
 
     showModalBottomSheet(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
@@ -437,40 +509,53 @@ class _MainScreenState extends State<MainScreen> {
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32), onPressed: () => Navigator.pop(ctx)),
                   Row(children: [
-                    _styleChip("Apple", 0, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
+                    _styleChip("Glass", 0, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
                     const SizedBox(width: 6),
                     _styleChip("Wave", 1, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
                     const SizedBox(width: 6),
                     _styleChip("3D", 2, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
                   ]),
-                  IconButton(icon: Icon(Icons.lyrics_rounded, color: showLyrics ? _th.accent : Colors.white), onPressed: () => setModal(() => showLyrics = !showLyrics)),
+                  IconButton(icon: Icon(Icons.lyrics_rounded, color: showLyrics ? _th.accent : Colors.white), onPressed: () { lastScrolledIdx = -1; setModal(() => showLyrics = !showLyrics); }),
                 ]),
                 if (showLyrics)
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: liquidGlass(
-                        r: 28, pad: const EdgeInsets.all(16),
+                        r: 28, pad: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                         child: _lyrics.isEmpty
                             ? const Center(child: Text("Текст для этого трека не найден", style: TextStyle(color: Colors.white70)))
                             : StreamBuilder<Duration>(
                                 stream: p.positionStream,
                                 builder: (_, snap) {
                                   final pos = snap.data ?? Duration.zero;
+                                  final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
+                                  final hasTimed = _lyrics.any((e) => e.time > Duration.zero);
                                   int activeIdx = 0;
-                                  for (int i = 0; i < _lyrics.length; i++) { if (_lyrics[i].time <= pos) activeIdx = i; }
+                                  if (hasTimed) {
+                                    for (int i = 0; i < _lyrics.length; i++) { if (_lyrics[i].time <= pos) activeIdx = i; }
+                                  } else if (tot.inMilliseconds > 0) {
+                                    activeIdx = ((pos.inMilliseconds / tot.inMilliseconds) * _lyrics.length).floor().clamp(0, _lyrics.length - 1);
+                                  }
+                                  if (_autoScrollLyrics && activeIdx != lastScrolledIdx && lyrCtrl.hasClients) {
+                                    lastScrolledIdx = activeIdx;
+                                    final targetOffset = (activeIdx * 54.0 - 110.0).clamp(0.0, lyrCtrl.position.maxScrollExtent);
+                                    lyrCtrl.animateTo(targetOffset, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+                                  }
                                   return ListView.builder(
+                                    controller: lyrCtrl,
+                                    padding: const EdgeInsets.symmetric(vertical: 80),
                                     itemCount: _lyrics.length,
                                     itemBuilder: (_, i) {
-                                      final act = i == activeIdx && _lyrics[i].time > Duration.zero;
+                                      final act = i == activeIdx;
                                       return GestureDetector(
                                         onTap: () { if (_lyrics[i].time > Duration.zero) p.seek(_lyrics[i].time); },
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                        child: Container(
+                                          height: 54, alignment: Alignment.centerLeft,
                                           child: AnimatedDefaultTextStyle(
                                             duration: const Duration(milliseconds: 220),
-                                            style: TextStyle(fontSize: act ? 22 : 17, fontWeight: act ? FontWeight.bold : FontWeight.w500, color: act ? Colors.white : Colors.white.withOpacity(0.38)),
-                                            child: Text(_lyrics[i].text),
+                                            style: TextStyle(fontSize: act ? 21 : 16, fontWeight: act ? FontWeight.bold : FontWeight.w500, color: act ? Colors.white : Colors.white.withOpacity(0.35)),
+                                            child: Text(_lyrics[i].text, maxLines: 2, overflow: TextOverflow.ellipsis),
                                           ),
                                         ),
                                       );
@@ -493,7 +578,7 @@ class _MainScreenState extends State<MainScreen> {
                           BoxShadow(color: Colors.black.withOpacity(0.55), blurRadius: 28, offset: const Offset(0, 16)),
                         ],
                       ),
-                      child: ClipRRect(borderRadius: BorderRadius.circular(_radius + 4), child: Image.network(_current!.thumb, width: 275, height: 275, fit: BoxFit.cover)),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(_radius + 4), child: Image.network(_current!.thumb, width: 270, height: 270, fit: BoxFit.cover)),
                     ),
                   ),
                 Row(children: [
@@ -505,33 +590,33 @@ class _MainScreenState extends State<MainScreen> {
                 ]),
                 StreamBuilder<Duration>(
                   stream: p.positionStream,
+cat << 'EOF' >> lib/main.dart
                   builder: (_, snap) {
                     final pos = snap.data ?? Duration.zero;
                     final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
                     final maxMs = tot.inMilliseconds > 0 ? tot.inMilliseconds.toDouble() : 1.0;
-                    final curMs = (dragMs ?? pos.inMilliseconds.toDouble()).clamp(0.0, maxMs);
+                    final ratio = (dragRatio ?? (pos.inMilliseconds / maxMs)).clamp(0.0, 1.0);
                     return Column(children: [
                       if (_playerStyle == 1)
                         SoundCloudWave(
-                          progress: curMs / maxMs, activeColor: _th.accent,
-                          onSeek: (ratio) {
-                            final target = (ratio * maxMs).toInt();
-                            setModal(() => dragMs = target.toDouble());
-                            p.seek(Duration(milliseconds: target));
-                            Future.delayed(const Duration(milliseconds: 250), () { if (ctx.mounted) setModal(() => dragMs = null); });
+                          progress: ratio, activeColor: _th.accent,
+                          onSeek: (r) {
+                            setModal(() => dragRatio = r);
+                            p.seek(Duration(milliseconds: (r * maxMs).toInt()));
+                            Future.delayed(const Duration(milliseconds: 220), () { if (ctx.mounted) setModal(() => dragRatio = null); });
                           },
                         )
                       else
-                        SliderTheme(
-                          data: SliderTheme.of(ctx).copyWith(trackHeight: 5, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7)),
-                          child: Slider(
-                            value: curMs, min: 0, max: maxMs, activeColor: _th.accent, inactiveColor: Colors.white24,
-                            onChanged: (v) => setModal(() => dragMs = v),
-                            onChangeEnd: (v) { p.seek(Duration(milliseconds: v.toInt())); setModal(() => dragMs = null); },
-                          ),
+                        LiquidGlassSlider(
+                          progress: ratio, accent: _th.accent,
+                          onChanged: (r) => setModal(() => dragRatio = r),
+                          onChangeEnd: (r) {
+                            p.seek(Duration(milliseconds: (r * maxMs).toInt()));
+                            setModal(() => dragRatio = null);
+                          },
                         ),
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        Text(_fmtDur(Duration(milliseconds: curMs.toInt())), style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                        Text(_fmtDur(Duration(milliseconds: (ratio * maxMs).toInt())), style: const TextStyle(fontSize: 12, color: Colors.white70)),
                         Text(_fmtDur(tot), style: const TextStyle(fontSize: 12, color: Colors.white70)),
                       ]),
                     ]);
@@ -663,47 +748,82 @@ class _MainScreenState extends State<MainScreen> {
       ...filtered.asMap().entries.map((e) => _trackTile(e.value, filtered, e.key, liked: true)),
     ]);
   }
+  Widget _islandTile(IconData ico, String title, String sub, VoidCallback onTap) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: _th.accent.withOpacity(0.18), borderRadius: BorderRadius.circular(14)), child: Icon(ico, color: _th.accent, size: 22)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      subtitle: Text(sub, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+      onTap: onTap,
+    );
+  }
+
+  void _openGlassSheet(String mode) {
+    showModalBottomSheet(
+      context: context, backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setM) => Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(gradient: LinearGradient(colors: _th.bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(mode == 'dock' ? "Настройка Док-бара и 3D-стекла" : "Полноэкранный плеер и Текст", style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 14),
+            if (mode == 'dock') ...[
+              Text("3D Глубина и объем: ${(_depth3d * 100).toInt()}%"),
+              Slider(value: _depth3d, min: 0.2, max: 1.8, activeColor: _th.accent, onChanged: (v) { setState(() => _depth3d = v); _saveUi(); setM(() {}); }),
+              Text("Прозрачность стекла: ${(_opacity * 100).toInt()}%"),
+              Slider(value: _opacity, min: 0.03, max: 0.28, activeColor: _th.accent, onChanged: (v) { setState(() => _opacity = v); _saveUi(); setM(() {}); }),
+              Text("Зеркальный блик граней: ${(_glare * 100).toInt()}%"),
+              Slider(value: _glare, min: 0.10, max: 0.80, activeColor: _th.accent, onChanged: (v) { setState(() => _glare = v); _saveUi(); setM(() {}); }),
+              Text("Размытие (Blur): ${_blur.toInt()}"),
+              Slider(value: _blur, min: 0, max: 35, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); setM(() {}); }),
+            ] else ...[
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Автопрокрутка текста по центру"), activeColor: _th.accent, value: _autoScrollLyrics, onChanged: (v) { setState(() => _autoScrollLyrics = v); _saveUi(); setM(() {}); }),
+              Text("Скругление обложки и карточек: ${_radius.toInt()}"),
+              Slider(value: _radius, min: 10, max: 34, activeColor: _th.accent, onChanged: (v) { setState(() => _radius = v); _saveUi(); setM(() {}); }),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
 
   Widget _buildSettings() {
     const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d';
     return ListView(children: [
-      const Text("3D Liquid Glass & Настройки", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 14),
+      const Center(child: Text("Настройки", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+      const SizedBox(height: 16),
+      const Text("Внешний вид", style: TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
       liquidGlass(glow: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text("Цветовая тема интерфейса", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-        const SizedBox(height: 10),
-        Wrap(spacing: 10, runSpacing: 10, children: kThemes.asMap().entries.map((e) {
+        Wrap(spacing: 8, runSpacing: 8, children: kThemes.asMap().entries.map((e) {
           final sel = e.key == _themeIdx;
           return GestureDetector(
             onTap: () { setState(() => _themeIdx = e.key); _saveUi(); },
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
               decoration: BoxDecoration(color: sel ? e.value.accent.withOpacity(0.28) : Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(14), border: Border.all(color: sel ? e.value.accent : Colors.white24, width: 1.5)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [CircleAvatar(radius: 7, backgroundColor: e.value.accent), const SizedBox(width: 8), Text(e.value.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))]),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [CircleAvatar(radius: 6, backgroundColor: e.value.accent), const SizedBox(width: 7), Text(e.value.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))]),
             ),
           );
         }).toList()),
-        const Divider(height: 24, color: Colors.white12),
-        Text("3D Глубина и объем стекла: ${(_depth3d * 100).toInt()}%"),
-        Slider(value: _depth3d, min: 0.2, max: 1.8, activeColor: _th.accent, onChanged: (v) { setState(() => _depth3d = v); _saveUi(); }),
-        Text("Размытие стекла (Blur): ${_blur.toInt()}"),
-        Slider(value: _blur, min: 0, max: 35, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); }),
-        Text("Плотность стекла: ${(_opacity * 100).toInt()}%"),
-        Slider(value: _opacity, min: 0.04, max: 0.30, activeColor: _th.accent, onChanged: (v) { setState(() => _opacity = v); _saveUi(); }),
-        Text("Скругление углов: ${_radius.toInt()}"),
-        Slider(value: _radius, min: 10, max: 34, activeColor: _th.accent, onChanged: (v) { setState(() => _radius = v); _saveUi(); }),
-        Text("Зеркальный блик граней: ${(_glare * 100).toInt()}%"),
-        Slider(value: _glare, min: 0.05, max: 0.70, activeColor: _th.accent, onChanged: (v) { setState(() => _glare = v); _saveUi(); }),
+        const Divider(height: 20, color: Colors.white12),
+        _islandTile(Icons.blur_on_rounded, "Док-бар и 3D Liquid Glass", "Глубина ${(_depth3d * 100).toInt()}% • Блик ${(_glare * 100).toInt()}%", () => _openGlassSheet('dock')),
+        _islandTile(Icons.album_rounded, "Полноэкранный плеер", "Стиль плеера и автоскролл текста", () => _openGlassSheet('player')),
       ])),
       const SizedBox(height: 16),
-      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text("Звук и поведение", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      const Text("Поведение и звук", style: TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      liquidGlass(child: Column(children: [
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Максимальный битрейт (320 kbps)"), activeColor: _th.accent, value: _hq, onChanged: (v) { setState(() => _hq = v); _saveUi(); }),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text("Автозапуск Моей волны при входе"), activeColor: _th.accent, value: _autoWave, onChanged: (v) { setState(() => _autoWave = v); _saveUi(); }),
       ])),
       const SizedBox(height: 16),
+      const Text("Аккаунт Яндекс ID", style: TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
       liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_loggedIn ? "Аккаунт Яндекс ID: ${YandexApi.uid}" : "Авторизация Яндекс Музыки", style: TextStyle(fontWeight: FontWeight.w600, color: _loggedIn ? Colors.greenAccent : Colors.white)),
+        Text(_loggedIn ? "Синхронизировано: ID ${YandexApi.uid}" : "Требуется авторизация", style: TextStyle(fontWeight: FontWeight.w600, color: _loggedIn ? Colors.greenAccent : Colors.white)),
         const SizedBox(height: 8),
         ElevatedButton.icon(icon: const Icon(Icons.copy_rounded), label: const Text("Скопировать ссылку входа"), onPressed: () { Clipboard.setData(const ClipboardData(text: authUrl)); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ссылка скопирована!'))); }),
         TextField(controller: _tokenCtrl, decoration: const InputDecoration(hintText: "Токен y0_...")),
@@ -712,9 +832,9 @@ class _MainScreenState extends State<MainScreen> {
       ])),
     ]);
   }
-
   Widget _buildDock() {
-    final alignX = _tab == 0 ? -1.0 : (_tab == 1 ? 0.0 : 1.0);
+    final targetX = _tab == 0 ? -1.0 : (_tab == 1 ? 0.0 : 1.0);
+    final curAlignX = _dockDragging ? _dockDragX : targetX;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (_current != null)
         liquidGlass(glow: true, r: _radius * 0.85, pad: const EdgeInsets.all(8), onTap: _openFullPlayer, child: Row(children: [
@@ -731,42 +851,63 @@ class _MainScreenState extends State<MainScreen> {
           }),
         ])),
       const SizedBox(height: 8),
-      liquidGlass(
-        glow: true, r: 32, pad: const EdgeInsets.all(6),
-        child: SizedBox(
-          height: 58,
-          child: Stack(children: [
-            AnimatedAlign(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment(alignX, 0),
-              child: FractionallySizedBox(
-                widthFactor: 0.333,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(26),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                      colors: [Colors.white.withOpacity(0.36), _th.accent.withOpacity(0.42), Colors.black.withOpacity(0.18)],
-                      stops: const [0.0, 0.55, 1.0],
+      LayoutBuilder(builder: (_, box) {
+        final w = box.maxWidth;
+        return GestureDetector(
+          onHorizontalDragStart: (d) => setState(() { _dockDragging = true; _dockDragX = ((d.localPosition.dx / w) * 2 - 1).clamp(-1.0, 1.0); }),
+          onHorizontalDragUpdate: (d) {
+            final nx = ((d.localPosition.dx / w) * 2 - 1).clamp(-1.0, 1.0);
+            final newTab = nx < -0.33 ? 0 : (nx < 0.33 ? 1 : 2);
+            setState(() { _dockDragX = nx; _tab = newTab; });
+          },
+          onHorizontalDragEnd: (_) => setState(() => _dockDragging = false),
+          child: liquidGlass(
+            glow: true, r: 34, pad: const EdgeInsets.all(6),
+            child: SizedBox(
+              height: 60,
+              child: Stack(children: [
+                AnimatedAlign(
+                  duration: Duration(milliseconds: _dockDragging ? 40 : 280),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment(curAlignX, 0),
+                  child: FractionallySizedBox(
+                    widthFactor: 0.333,
+                    child: AnimatedScale(
+                      scale: _dockDragging ? 1.15 : 1.04,
+                      duration: const Duration(milliseconds: 180),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(28),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft, end: Alignment.bottomRight,
+                                colors: [Colors.white.withOpacity(0.28), _th.accent.withOpacity(0.22), Colors.white.withOpacity(0.06)],
+                              ),
+                              border: Border.all(color: Colors.white.withOpacity((_glare + 0.35).clamp(0.3, 0.98)), width: 1.8),
+                              boxShadow: [
+                                BoxShadow(color: _th.accent.withOpacity(0.38 * _depth3d), blurRadius: 18, offset: const Offset(0, 4)),
+                                BoxShadow(color: Colors.black.withOpacity(0.30), blurRadius: 8, offset: const Offset(0, 3)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    border: Border.all(color: Colors.white.withOpacity((_glare + 0.28).clamp(0.2, 0.95)), width: 1.6),
-                    boxShadow: [
-                      BoxShadow(color: _th.accent.withOpacity(0.42 * _depth3d), blurRadius: 18, offset: const Offset(0, 5)),
-                      BoxShadow(color: Colors.black.withOpacity(0.32), blurRadius: 10, offset: const Offset(0, 4)),
-                    ],
                   ),
                 ),
-              ),
+                Row(children: [
+                  _navBtn(Icons.home_rounded, "Меню", 0),
+                  _navBtn(Icons.favorite_rounded, "Любимое", 1),
+                  _navBtn(Icons.tune_rounded, "Настройки", 2),
+                ]),
+              ]),
             ),
-            Row(children: [
-              _navBtn(Icons.home_rounded, "Меню", 0),
-              _navBtn(Icons.favorite_rounded, "Любимое", 1),
-              _navBtn(Icons.tune_rounded, "Настройки", 2),
-            ]),
-          ]),
-        ),
-      ),
+          ),
+        );
+      }),
     ]);
   }
 
@@ -777,11 +918,11 @@ class _MainScreenState extends State<MainScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _tab = idx),
         child: AnimatedScale(
-          scale: act ? 1.12 : 0.94,
+          scale: act ? 1.15 : 0.92,
           duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+          curve: Curves.easeOutBack,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(ico, color: act ? Colors.white : Colors.white60, size: 23),
+            Icon(ico, color: act ? Colors.white : Colors.white60, size: 24),
             Text(lbl, style: TextStyle(fontSize: 10, fontWeight: act ? FontWeight.bold : FontWeight.normal, color: act ? Colors.white : Colors.white60)),
           ]),
         ),
