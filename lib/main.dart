@@ -13,7 +13,6 @@ late AudioHandler _audioHandler;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try { await // 120Hz native } catch (_) {}
   _audioHandler = await AudioService.init(
     builder: () => YandexAudioHandler(),
     config: const AudioServiceConfig(
