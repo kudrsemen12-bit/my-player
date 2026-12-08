@@ -244,7 +244,7 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
     await p.setInt('th', _themeIdx); await p.setDouble('blur', _blur); await p.setDouble('op', _opacity);
     await p.setDouble('rad', _radius); await p.setDouble('glare', _glare);
     await p.setBool('auto', _autoWave); await p.setBool('hq', _hq); await p.setBool('hz', _highHz);
-    YandexApi.highQuality = _hq; _applyHz();
+    YandexApi.highQuality = _hq; 
   }
 
   Future<void> _saveToken(String t) async {
