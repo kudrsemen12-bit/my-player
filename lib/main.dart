@@ -143,110 +143,19 @@ const kThemes = [
 class LiquidGlassApp extends StatelessWidget {
   const LiquidGlassApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(useMaterial3: true), home: const MainScreen());
-}
-
-class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
-  @override
-  State<MainScreen> createState() => _MainScreenState();
-}
-
-class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _animCtrl;
-  final _searchCtrl = TextEditingController();
-  final _tokenCtrl = TextEditingController();
-  int _tab = 0, _themeIdx = 0;
-  double _blur = 24, _opacity = 0.13, _radius = 24, _glare = 0.35;
-  List<YTrack> _favs = [], _searchRes = [];
-  YTrack? _current;
-  bool _loading = false, _loggedIn = false;
-
-  GlassTheme get _th => kThemes[_themeIdx];
-
-  @override
-  void initState() {
-    super.initState();
-    _animCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 9))..repeat(reverse: true);
-    _initSession();
-    _audioHandler.mediaItem.listen((m) {
-      if (m != null && mounted) setState(() => _current = YTrack(id: m.id, albumId: '', title: m.title, artist: m.artist ?? '', thumb: m.artUri.toString(), durationMs: m.duration?.inMilliseconds ?? 0));
-    });
-  }
-
-  @override
-  void dispose() { _animCtrl.dispose(); super.dispose(); }
-
-  Future<void> _initSession() async {
-    final p = await SharedPreferences.getInstance();
-    setState(() {
-      _themeIdx = p.getInt('th') ?? 0;
-      _blur = p.getDouble('blur') ?? 24;
-      _opacity = p.getDouble('op') ?? 0.13;
-      _radius = p.getDouble('rad') ?? 24;
-      _glare = p.getDouble('glare') ?? 0.35;
-    });
-    final savedToken = p.getString('ym_token') ?? '';
-    if (savedToken.isNotEmpty) {
-      _tokenCtrl.text = savedToken;
-      if (await YandexApi.initAccount(savedToken)) {
-        final likes = await YandexApi.getLikes();
-        if (mounted) setState(() { _loggedIn = true; _favs = likes; });
-      }
-    }
-  }
-
-  Future<void> _saveUi() async {
-    final p = await SharedPreferences.getInstance();
-    await p.setInt('th', _themeIdx);
-    await p.setDouble('blur', _blur);
-    await p.setDouble('op', _opacity);
-    await p.setDouble('rad', _radius);
-    await p.setDouble('glare', _glare);
-  }
-
-  Future<void> _saveToken(String t) async {
-    setState(() => _loading = true);
-    if (await YandexApi.initAccount(t)) {
-      final p = await SharedPreferences.getInstance();
-      await p.setString('ym_token', t.trim());
-      final likes = await YandexApi.getLikes();
-      setState(() { _loggedIn = true; _favs = likes; _loading = false; _tab = 0; });
-    } else {
-      setState(() => _loading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Неверный токен Яндекс Музыки')));
-    }
-  }
-
-  Future<void> _toggleFav(YTrack t) async {
-    final exists = _favs.any((x) => x.id == t.id);
-    setState(() { if (exists) { _favs.removeWhere((x) => x.id == t.id); } else { _favs.insert(0, t); } });
-    await YandexApi.toggleLike(t, !exists);
-  }
-
-  Future<void> _playWave() async {
-    if (!_loggedIn) { setState(() => _tab = 2); return; }
-    setState(() => _loading = true);
-    final wave = await YandexApi.getMyWave(lastId: _current?.id);
-    setState(() { _searchRes = wave; _loading = false; });
-    if (wave.isNotEmpty) (_audioHandler as YandexAudioHandler).playTrack(wave[0], newQueue: wave, index: 0);
-  }
-
-  Future<void> _doSearch(String q) async {
-    if (!_loggedIn) { setState(() => _tab = 2); return; }
-    if (q.trim().isEmpty) return;
-    setState(() => _loading = true);
-    final res = await YandexApi.search(q);
-    setState(() { _searchRes = res; _loading = false; });
-  }
-
-  String _fmtDur(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
-
-  Widget liquidGlass({required Widget child, double? r, EdgeInsets? pad, VoidCallback? onTap}) {
-    final rad = r ?? _radius;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
+  Widget _buildSettings() {
+    const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d';
+    return ListView(children: [
+      const Text("Кастомизация Liquid Glass", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 14),
+      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("Цветовая тема интерфейса", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 10, children: kThemes.asMap().entries.map((e) {
+          final sel = e.key == _themeIdx;
+          return GestureDetector(
+            onTap: () { setState(() => _themeIdx = e.key); _saveUi(); },
+            child: AnimatedContainer(
               duration: const Duration(milliseconds: 250),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(color: sel ? e.value.accent.withOpacity(0.28) : Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(14), border: Border.all(color: sel ? e.value.accent : Colors.white24, width: 1.5)),
@@ -275,6 +184,7 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
       ])),
     ]);
   }
+
   Widget _buildDock() {
     final alignX = _tab == 0 ? -1.0 : (_tab == 1 ? 0.0 : 1.0);
     return Column(mainAxisSize: MainAxisSize.min, children: [
