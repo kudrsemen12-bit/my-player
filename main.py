@@ -296,8 +296,7 @@ def main(page: ft.Page):
     def build_dock():
         def nav(ico, lbl, idx):
             act = st["tab"] == idx
-            c = st["acc"] if act else ft.Colors.WHITE70
-cat << 'EOF' >> main.py
+            c = st["acc"] if act else ft.Colors.WHITE_70
             return ft.Container(expand=True, padding=ft.Padding(0, 6, 0, 6), border_radius=18, bgcolor=ft.Colors.with_opacity(0.16, st["acc"]) if act else None, on_click=lambda _: (st.update({"tab": idx}), render()), content=ft.Column([ft.Icon(ico, color=c, size=24), ft.Text(lbl, size=11, color=c, weight=ft.FontWeight.W_600 if act else ft.FontWeight.NORMAL)], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2))
 
         m_bar = glass(r=20, p=8, click=lambda _: (st.update({"full": True}), render()), content=ft.Column([ft.Row([m_cov, ft.Column([m_tit, m_sub], expand=True, spacing=2), m_like, m_play], spacing=8), m_prog], spacing=4))
