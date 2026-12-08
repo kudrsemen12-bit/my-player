@@ -44,10 +44,10 @@ def main(page: ft.Page):
         )
 
     def thumb_url(vid):
-        return "https://i." + "https://ytimg.com" + vid + "/hqdefault.jpg" if vid else ""
+        return "https://ytimg.com" + vid + "/hqdefault.jpg" if vid else ""
 
     def watch_url(vid):
-        return "https://www." + "https://youtube.com" + vid
+        return "https://youtube.com" + vid
     m_cov = ft.Image(src="", width=44, height=44, border_radius=10, fit=ft.ImageFit.COVER, visible=False)
     m_tit = ft.Text("Ничего не играет", size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     m_sub = ft.Text("Запустите Мою волну или найдите трек", size=11, color=ft.Colors.WHITE70, max_lines=1)
