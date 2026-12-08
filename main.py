@@ -48,7 +48,7 @@ def main(page: ft.Page):
 
     def watch_url(vid):
         return "https://youtube.com" + vid
-    m_cov = ft.Image(src="", width=44, height=44, border_radius=10, fit=ft.ImageFit.COVER, visible=False)
+    m_cov = ft.Image(src="", width=44, height=44, border_radius=10, fit="cover", visible=False)
     m_tit = ft.Text("Ничего не играет", size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     m_sub = ft.Text("Запустите Мою волну или найдите трек", size=11, color=ft.Colors.WHITE70, max_lines=1)
     m_play = ft.IconButton(ft.Icons.PLAY_ARROW_ROUNDED, icon_size=30, icon_color="#FFFFFF")
@@ -139,7 +139,7 @@ def main(page: ft.Page):
                     play_item(items[0], items, 0)
                 else:
                     wave_st.value = "Бесконечный поток под ваш вкус"
-                    res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit=ft.ImageFit.COVER), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
+                    res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
                 page.update()
             except Exception as ex:
                 wave_st.value = f"Ошибка: {str(ex)[:28]}"
@@ -157,7 +157,7 @@ def main(page: ft.Page):
         fav_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=10)
         if st["favs"]:
             for i, it in enumerate(st["favs"][:10]):
-                fav_row.controls.append(glass(w=130, r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Column([ft.Image(src=it["thumb"], width=110, height=110, border_radius=12, fit=ft.ImageFit.COVER), ft.Text(it["title"], size=12, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=10, color=ft.Colors.WHITE60, max_lines=1)], spacing=4)))
+                fav_row.controls.append(glass(w=130, r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Column([ft.Image(src=it["thumb"], width=110, height=110, border_radius=12, fit="cover"), ft.Text(it["title"], size=12, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=10, color=ft.Colors.WHITE60, max_lines=1)], spacing=4)))
         else:
             fav_row.controls.append(glass(r=16, p=14, content=ft.Text("Ставьте лайки трекам, они появятся здесь", size=12, color=ft.Colors.WHITE70)))
 
@@ -181,7 +181,7 @@ def main(page: ft.Page):
         if not st["favs"]:
             col.controls.append(glass(r=20, p=20, content=ft.Text("Пока пусто. Нажмите сердечко в плеере.", size=14, color=ft.Colors.WHITE70)))
         else:
-            col.controls = [glass(r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Row([ft.Image(src=it["thumb"], width=50, height=50, border_radius=12, fit=ft.ImageFit.COVER), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE70)], expand=True, spacing=3), ft.Icon(ft.Icons.FAVORITE_ROUNDED, color=st["acc"], size=20)], spacing=12)) for i, it in enumerate(st["favs"])]
+            col.controls = [glass(r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Row([ft.Image(src=it["thumb"], width=50, height=50, border_radius=12, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE70)], expand=True, spacing=3), ft.Icon(ft.Icons.FAVORITE_ROUNDED, color=st["acc"], size=20)], spacing=12)) for i, it in enumerate(st["favs"])]
         return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=14, controls=[ft.Text("Понравившаяся музыка", size=22, weight=ft.FontWeight.BOLD), ft.Text(f"Треков: {len(st['favs'])}", size=13, color=ft.Colors.WHITE60), col, ft.Container(height=150)])
 
     def settings_view():
