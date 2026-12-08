@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -16,7 +17,7 @@ Future<void> main() async {
     builder: () => YandexAudioHandler(),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.liquidglass.ymusic.channel',
-      androidNotificationChannelName: 'Liquid Glass Music',
+      androidNotificationChannelName: 'Glass Music',
       androidNotificationOngoing: true,
     ),
   );
@@ -33,92 +34,62 @@ class YTrack {
     final albums = (t['albums'] as List?) ?? [];
     final albId = albums.isNotEmpty ? albums[0]['id'].toString() : '';
     final cover = (t['coverUri'] ?? (albums.isNotEmpty ? albums[0]['coverUri'] : null))?.toString() ?? '';
-    final thumbUrl = cover.isNotEmpty ? 'https://${cover.replaceAll('%%', '400x400')}' : 'https://yandex.ru';
-    return YTrack(
-      id: t['id'].toString(),
-      albumId: albId,
-      title: t['title']?.toString() ?? 'Без названия',
-      artist: artists,
-      thumb: thumbUrl,
-      durationMs: (t['durationMs'] as num?)?.toInt() ?? 0,
-    );
+    final thumbUrl = cover.isNotEmpty ? 'https://${cover.replaceAll('%%', '600x600')}' : 'https://yandex.ru';
+    return YTrack(id: t['id'].toString(), albumId: albId, title: t['title']?.toString() ?? 'Без названия', artist: artists, thumb: thumbUrl, durationMs: (t['durationMs'] as num?)?.toInt() ?? 0);
   }
 }
+
 class YandexApi {
   static String token = '';
   static String uid = '';
-  static String batchId = '';
-
-  static Map<String, String> get _headers => {
-    'Authorization': 'OAuth $token',
-    'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621',
-    'User-Agent': 'Yandex-Music-API',
-  };
+  static Map<String, String> get _h => {'Authorization': 'OAuth $token', 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'User-Agent': 'Yandex-Music-API'};
 
   static Future<bool> initAccount(String t) async {
     token = t.trim();
     if (token.isEmpty) return false;
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/account/status'), headers: _headers);
+    final res = await http.get(Uri.parse('https://api.music.yandex.net/account/status'), headers: _h);
     if (res.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(res.bodyBytes));
-      uid = data['result']?['account']?['uid']?.toString() ?? '';
+      uid = jsonDecode(utf8.decode(res.bodyBytes))['result']?['account']?['uid']?.toString() ?? '';
       return uid.isNotEmpty;
     }
     return false;
   }
 
   static Future<String?> getDirectAudioUrl(String trackId) async {
-    final infoRes = await http.get(Uri.parse('https://api.music.yandex.net/tracks/$trackId/download-info'), headers: _headers);
-    if (infoRes.statusCode != 200) return null;
-    final list = (jsonDecode(utf8.decode(infoRes.bodyBytes))['result'] as List?) ?? [];
+    final res = await http.get(Uri.parse('https://api.music.yandex.net/tracks/$trackId/download-info'), headers: _h);
+    if (res.statusCode != 200) return null;
+    final list = (jsonDecode(utf8.decode(res.bodyBytes))['result'] as List?) ?? [];
     if (list.isEmpty) return null;
     list.sort((a, b) => ((b['bitrateInKbps'] as num?) ?? 0).compareTo((a['bitrateInKbps'] as num?) ?? 0));
-    final dlInfoUrl = list[0]['downloadInfoUrl'];
-    final xmlRes = await http.get(Uri.parse('$dlInfoUrl&format=json'), headers: _headers);
-    final xmlData = jsonDecode(utf8.decode(xmlRes.bodyBytes));
-    final host = xmlData['host'];
-    final path = xmlData['path'];
-    final ts = xmlData['ts'];
-    final s = xmlData['s'];
-    final sign = md5.convert(utf8.encode('XGRlBW9FXlekgbPrRHuSiA${path.substring(1)}$s')).toString();
-    return 'https://$host/get-mp3/$sign/$ts$path';
+    final xml = jsonDecode(utf8.decode((await http.get(Uri.parse('${list[0]['downloadInfoUrl']}&format=json'), headers: _h)).bodyBytes));
+    final sign = md5.convert(utf8.encode('XGRlBW9FXlekgbPrRHuSiA${xml['path'].substring(1)}${xml['s']}')).toString();
+    return 'https://${xml['host']}/get-mp3/$sign/${xml['ts']}${xml['path']}';
   }
 
-  static Future<List<YTrack>> getMyWave({String? lastTrackId}) async {
-    final q = lastTrackId != null ? '?queue=$lastTrackId' : '';
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/rotor/station/user:onyourwave/tracks$q'), headers: _headers);
+  static Future<List<YTrack>> getMyWave({String? lastId}) async {
+    final q = lastId != null ? '?queue=$lastId' : '';
+    final res = await http.get(Uri.parse('https://api.music.yandex.net/rotor/station/user:onyourwave/tracks$q'), headers: _h);
     if (res.statusCode != 200) return [];
-    final data = jsonDecode(utf8.decode(res.bodyBytes))['result'];
-    batchId = data['batchId']?.toString() ?? '';
-    final seq = (data['sequence'] as List?) ?? [];
-    return seq.map((e) => YTrack.fromJson(e)).toList();
+    return ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['sequence'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList();
   }
 
   static Future<List<YTrack>> getLikes() async {
     if (uid.isEmpty) return [];
-    final res = await http.get(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks'), headers: _headers);
+    final res = await http.get(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks'), headers: _h);
     if (res.statusCode != 200) return [];
-    final tracks = (jsonDecode(utf8.decode(res.bodyBytes))['result']?['library']?['tracks'] as List?) ?? [];
-    final ids = tracks.take(40).map((e) => '${e['id']}:${e['albumId']}').join(',');
+    final ids = ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['library']?['tracks'] as List?) ?? []).take(40).map((e) => '${e['id']}:${e['albumId']}').join(',');
     if (ids.isEmpty) return [];
-    final fullRes = await http.post(Uri.parse('https://api.music.yandex.net/tracks'), headers: _headers, body: {'track-ids': ids});
-    if (fullRes.statusCode != 200) return [];
-    final fullList = (jsonDecode(utf8.decode(fullRes.bodyBytes))['result'] as List?) ?? [];
-    return fullList.map((e) => YTrack.fromJson(e)).toList();
+    final full = await http.post(Uri.parse('https://api.music.yandex.net/tracks'), headers: _h, body: {'track-ids': ids});
+    return full.statusCode == 200 ? ((jsonDecode(utf8.decode(full.bodyBytes))['result'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList() : [];
   }
 
   static Future<void> toggleLike(YTrack t, bool add) async {
-    if (uid.isEmpty) return;
-    final act = add ? 'add-multiple' : 'remove';
-    await http.post(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks/$act'), headers: _headers, body: {'track-ids': '${t.id}:${t.albumId}'});
+    if (uid.isNotEmpty) await http.post(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks/$act{add ? 'add-multiple' : 'remove'}'), headers: _h, body: {'track-ids': '${t.id}:${t.albumId}'});
   }
 
-  static Future<List<YTrack>> search(String query) async {
-    final uri = Uri.https('api.music.yandex.net', '/search', {'text': query, 'page': '0', 'type': 'track'});
-    final res = await http.get(uri, headers: _headers);
-    if (res.statusCode != 200) return [];
-    final list = (jsonDecode(utf8.decode(res.bodyBytes))['result']?['tracks']?['results'] as List?) ?? [];
-    return list.map((e) => YTrack.fromJson(e)).toList();
+  static Future<List<YTrack>> search(String q) async {
+    final res = await http.get(Uri.https('api.music.yandex.net', '/search', {'text': q, 'page': '0', 'type': 'track'}), headers: _h);
+    return res.statusCode == 200 ? ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['tracks']?['results'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList() : [];
   }
 }
 
@@ -126,44 +97,25 @@ class YandexAudioHandler extends BaseAudioHandler with SeekHandler {
   final player = AudioPlayer();
   List<YTrack> queueList = [];
   int curIdx = -1;
-  String lastError = '';
 
   YandexAudioHandler() {
-    player.playbackEventStream.map(_transform).pipe(playbackState);
-    player.processingStateStream.listen((s) {
-      if (s == ProcessingState.completed) skipToNext();
-    });
+    player.playbackEventStream.map(_tr).pipe(playbackState);
+    player.processingStateStream.listen((s) { if (s == ProcessingState.completed) skipToNext(); });
   }
 
-  PlaybackState _transform(PlaybackEvent e) => PlaybackState(
+  PlaybackState _tr(PlaybackEvent e) => PlaybackState(
     controls: [MediaControl.skipToPrevious, if (player.playing) MediaControl.pause else MediaControl.play, MediaControl.skipToNext],
     systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
     androidCompactActionIndices: <int>[0, 1, 2],
-    processingState: const {
-      ProcessingState.idle: AudioProcessingState.idle,
-      ProcessingState.loading: AudioProcessingState.loading,
-      ProcessingState.buffering: AudioProcessingState.buffering,
-      ProcessingState.ready: AudioProcessingState.ready,
-      ProcessingState.completed: AudioProcessingState.completed,
-    }[player.processingState]!,
-    playing: player.playing,
-    updatePosition: player.position,
-    bufferedPosition: player.bufferedPosition,
-    speed: player.speed,
+    processingState: const {ProcessingState.idle: AudioProcessingState.idle, ProcessingState.loading: AudioProcessingState.loading, ProcessingState.buffering: AudioProcessingState.buffering, ProcessingState.ready: AudioProcessingState.ready, ProcessingState.completed: AudioProcessingState.completed}[player.processingState]!,
+    playing: player.playing, updatePosition: player.position, bufferedPosition: player.bufferedPosition, speed: player.speed,
   );
 
   Future<void> playTrack(YTrack item, {List<YTrack>? newQueue, int index = 0}) async {
     if (newQueue != null) { queueList = newQueue; curIdx = index; }
-    lastError = '';
     mediaItem.add(MediaItem(id: item.id, title: item.title, artist: item.artist, artUri: Uri.parse(item.thumb), duration: Duration(milliseconds: item.durationMs)));
-    try {
-      final url = await YandexApi.getDirectAudioUrl(item.id);
-      if (url == null) { lastError = 'Не удалось получить поток (проверьте токен)'; return; }
-      await player.setUrl(url, headers: {'User-Agent': 'Yandex-Music-API'});
-      player.play();
-    } catch (e) {
-      lastError = e.toString();
-    }
+    final url = await YandexApi.getDirectAudioUrl(item.id);
+    if (url != null) { await player.setUrl(url, headers: {'User-Agent': 'Yandex-Music-API'}); player.play(); }
   }
 
   @override Future<void> play() => player.play();
@@ -172,6 +124,22 @@ class YandexAudioHandler extends BaseAudioHandler with SeekHandler {
   @override Future<void> skipToNext() async { if (curIdx + 1 < queueList.length) { curIdx++; await playTrack(queueList[curIdx]); } }
   @override Future<void> skipToPrevious() async { if (curIdx - 1 >= 0) { curIdx--; await playTrack(queueList[curIdx]); } }
 }
+class GlassTheme {
+  final String name;
+  final Color accent;
+  final List<Color> bg;
+  const GlassTheme(this.name, this.accent, this.bg);
+}
+
+const kThemes = [
+  GlassTheme("Яндекс Золото", Color(0xFFFFCC00), [Color(0xFF0C0C10), Color(0xFF332406), Color(0xFF141824)]),
+  GlassTheme("iOS Океан", Color(0xFF0A84FF), [Color(0xFF050B16), Color(0xFF0B2948), Color(0xFF081A2E)]),
+  GlassTheme("Неон Киберпанк", Color(0xFFFF2D55), [Color(0xFF0D0814), Color(0xFF360B28), Color(0xFF140F2D)]),
+  GlassTheme("Изумруд", Color(0xFF30D158), [Color(0xFF06120C), Color(0xFF0E3321), Color(0xFF081E17)]),
+  GlassTheme("Аметист", Color(0xFFBF5AF2), [Color(0xFF0F081A), Color(0xFF2B104A), Color(0xFF140D29)]),
+  GlassTheme("Графит Pro", Color(0xFFE5E5EA), [Color(0xFF09090B), Color(0xFF1C1C22), Color(0xFF101014)]),
+];
+
 class LiquidGlassApp extends StatelessWidget {
   const LiquidGlassApp({super.key});
   @override
@@ -184,45 +152,62 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _animCtrl;
   final _searchCtrl = TextEditingController();
   final _tokenCtrl = TextEditingController();
-  int _tab = 0;
-  double _blur = 20, _opacity = 0.12;
-  final Color _accent = const Color(0xFFFFCC00);
-  final List<Color> _bg = [const Color(0xFF0E0E12), const Color(0xFF2B2108), const Color(0xFF121520)];
+  int _tab = 0, _themeIdx = 0;
+  double _blur = 24, _opacity = 0.13, _radius = 24, _glare = 0.35;
   List<YTrack> _favs = [], _searchRes = [];
   YTrack? _current;
   bool _loading = false, _loggedIn = false;
 
+  GlassTheme get _th => kThemes[_themeIdx];
+
   @override
   void initState() {
     super.initState();
+    _animCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 9))..repeat(reverse: true);
     _initSession();
     _audioHandler.mediaItem.listen((m) {
-      if (m != null && mounted) {
-        setState(() => _current = YTrack(id: m.id, albumId: '', title: m.title, artist: m.artist ?? '', thumb: m.artUri.toString(), durationMs: m.duration?.inMilliseconds ?? 0));
-      }
+      if (m != null && mounted) setState(() => _current = YTrack(id: m.id, albumId: '', title: m.title, artist: m.artist ?? '', thumb: m.artUri.toString(), durationMs: m.duration?.inMilliseconds ?? 0));
     });
   }
 
+  @override
+  void dispose() { _animCtrl.dispose(); super.dispose(); }
+
   Future<void> _initSession() async {
     final p = await SharedPreferences.getInstance();
+    setState(() {
+      _themeIdx = p.getInt('th') ?? 0;
+      _blur = p.getDouble('blur') ?? 24;
+      _opacity = p.getDouble('op') ?? 0.13;
+      _radius = p.getDouble('rad') ?? 24;
+      _glare = p.getDouble('glare') ?? 0.35;
+    });
     final savedToken = p.getString('ym_token') ?? '';
     if (savedToken.isNotEmpty) {
       _tokenCtrl.text = savedToken;
-      final ok = await YandexApi.initAccount(savedToken);
-      if (ok) {
+      if (await YandexApi.initAccount(savedToken)) {
         final likes = await YandexApi.getLikes();
-        setState(() { _loggedIn = true; _favs = likes; });
+        if (mounted) setState(() { _loggedIn = true; _favs = likes; });
       }
     }
   }
 
+  Future<void> _saveUi() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('th', _themeIdx);
+    await p.setDouble('blur', _blur);
+    await p.setDouble('op', _opacity);
+    await p.setDouble('rad', _radius);
+    await p.setDouble('glare', _glare);
+  }
+
   Future<void> _saveToken(String t) async {
     setState(() => _loading = true);
-    final ok = await YandexApi.initAccount(t);
-    if (ok) {
+    if (await YandexApi.initAccount(t)) {
       final p = await SharedPreferences.getInstance();
       await p.setString('ym_token', t.trim());
       final likes = await YandexApi.getLikes();
@@ -242,7 +227,7 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> _playWave() async {
     if (!_loggedIn) { setState(() => _tab = 2); return; }
     setState(() => _loading = true);
-    final wave = await YandexApi.getMyWave(lastTrackId: _current?.id);
+    final wave = await YandexApi.getMyWave(lastId: _current?.id);
     setState(() { _searchRes = wave; _loading = false; });
     if (wave.isNotEmpty) (_audioHandler as YandexAudioHandler).playTrack(wave[0], newQueue: wave, index: 0);
   }
@@ -257,23 +242,39 @@ class _MainScreenState extends State<MainScreen> {
 
   String _fmtDur(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-  Widget glassBox({required Widget child, double radius = 22, EdgeInsets? pad, VoidCallback? onTap}) {
+  Widget liquidGlass({required Widget child, double? r, EdgeInsets? pad, VoidCallback? onTap}) {
+    final rad = r ?? _radius;
     return GestureDetector(
       onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: _blur, sigmaY: _blur),
-          child: Container(
-            padding: pad ?? const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: Colors.white.withOpacity(_opacity), borderRadius: BorderRadius.circular(radius), border: Border.all(color: Colors.white.withOpacity(0.22), width: 1)),
-            child: child,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(rad),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.28), blurRadius: 20, offset: const Offset(0, 8))],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(rad),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: _blur, sigmaY: _blur),
+            child: Container(
+              padding: pad ?? const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(rad),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Colors.white.withOpacity(_opacity + (_glare * 0.14)), Colors.white.withOpacity(_opacity * 0.5)],
+                ),
+                border: Border.all(color: Colors.white.withOpacity(_glare), width: 1.2),
+              ),
+              child: child,
+            ),
           ),
         ),
       ),
     );
   }
-
   void _openFullPlayer() {
     if (_current == null) return;
     final p = (_audioHandler as YandexAudioHandler).player;
@@ -282,7 +283,7 @@ class _MainScreenState extends State<MainScreen> {
       builder: (_) => StatefulBuilder(
         builder: (ctx, setModal) => Container(
           height: MediaQuery.of(context).size.height * 0.92,
-          decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(32))),
+          decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _th.bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(34))),
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -290,13 +291,13 @@ class _MainScreenState extends State<MainScreen> {
               const Text("Моя волна • Яндекс", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
               const SizedBox(width: 40),
             ]),
-            ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.network(_current!.thumb, width: 280, height: 280, fit: BoxFit.cover)),
+            ClipRRect(borderRadius: BorderRadius.circular(_radius), child: Image.network(_current!.thumb, width: 280, height: 280, fit: BoxFit.cover)),
             Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                 Text(_current!.artist, maxLines: 1, style: const TextStyle(fontSize: 15, color: Colors.white70)),
               ])),
-              IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _accent, size: 30), onPressed: () { _toggleFav(_current!); setModal(() {}); }),
+              IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _th.accent, size: 30), onPressed: () { _toggleFav(_current!); setModal(() {}); }),
             ]),
             StreamBuilder<Duration>(
               stream: p.positionStream,
@@ -305,7 +306,7 @@ class _MainScreenState extends State<MainScreen> {
                 final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
                 final maxMs = tot.inMilliseconds > 0 ? tot.inMilliseconds.toDouble() : 1.0;
                 return Column(children: [
-                  Slider(value: pos.inMilliseconds.clamp(0, maxMs.toInt()).toDouble(), min: 0, max: maxMs, activeColor: Colors.white, onChanged: (v) => p.seek(Duration(milliseconds: v.toInt()))),
+                  Slider(value: pos.inMilliseconds.clamp(0, maxMs.toInt()).toDouble(), min: 0, max: maxMs, activeColor: _th.accent, onChanged: (v) => p.seek(Duration(milliseconds: v.toInt()))),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(_fmtDur(pos), style: const TextStyle(fontSize: 12, color: Colors.white70)), Text(_fmtDur(tot), style: const TextStyle(fontSize: 12, color: Colors.white70))]),
                 ]);
               },
@@ -316,12 +317,12 @@ class _MainScreenState extends State<MainScreen> {
                 final playing = snap.data?.playing ?? false;
                 return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                   IconButton(icon: const Icon(Icons.skip_previous_rounded, size: 42), onPressed: _audioHandler.skipToPrevious),
-                  CircleAvatar(radius: 36, backgroundColor: Colors.white, child: IconButton(icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 40), onPressed: playing ? _audioHandler.pause : _audioHandler.play)),
+                  CircleAvatar(radius: 36, backgroundColor: _th.accent, child: IconButton(icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 40), onPressed: playing ? _audioHandler.pause : _audioHandler.play)),
                   IconButton(icon: const Icon(Icons.skip_next_rounded, size: 42), onPressed: _audioHandler.skipToNext),
                 ]);
               },
             ),
-            glassBox(onTap: () { Navigator.pop(ctx); _playWave(); }, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.auto_awesome, color: _accent), const SizedBox(width: 8), const Text("Дальше по Моей волне")])),
+            liquidGlass(onTap: () { Navigator.pop(ctx); _playWave(); }, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Дальше по Моей волне")])),
           ]),
         ),
       ),
@@ -331,10 +332,24 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _bg)),
+      body: AnimatedBuilder(
+        animation: _animCtrl,
+        builder: (_, child) {
+          final v = _animCtrl.value;
+          return Container(
+            decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment(-1 + v * 0.6, -1), end: Alignment(1, 1 - v * 0.6), colors: _th.bg)),
+            child: Stack(children: [
+              Positioned(top: 60 + math.sin(v * math.pi) * 40, left: -40 + v * 60, child: Container(width: 240, height: 240, decoration: BoxDecoration(shape: BoxShape.circle, color: _th.accent.withOpacity(0.18)))),
+              Positioned(bottom: 140 - math.cos(v * math.pi) * 40, right: -50 + v * 50, child: Container(width: 260, height: 260, decoration: BoxDecoration(shape: BoxShape.circle, color: _th.accent.withOpacity(0.14)))),
+              child!,
+            ]),
+          );
+        },
         child: SafeArea(child: Stack(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 145), child: _tab == 0 ? _buildHome() : (_tab == 1 ? _buildFavs() : _buildSettings())),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 155), child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            child: KeyedSubtree(key: ValueKey(_tab), child: _tab == 0 ? _buildHome() : (_tab == 1 ? _buildFavs() : _buildSettings())),
+          )),
           Positioned(left: 16, right: 16, bottom: 10, child: _buildDock()),
         ])),
       ),
@@ -344,8 +359,8 @@ class _MainScreenState extends State<MainScreen> {
   Widget _trackTile(YTrack t, List<YTrack> q, int idx, {bool liked = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: glassBox(
-        radius: 16, pad: const EdgeInsets.all(10),
+      child: liquidGlass(
+        r: _radius * 0.75, pad: const EdgeInsets.all(10),
         onTap: () => (_audioHandler as YandexAudioHandler).playTrack(t, newQueue: q, index: idx),
         child: Row(children: [
           ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.thumb, width: 48, height: 48, fit: BoxFit.cover)),
@@ -354,7 +369,7 @@ class _MainScreenState extends State<MainScreen> {
             Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(t.artist, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           ])),
-          Icon(liked ? Icons.favorite_rounded : Icons.play_arrow_rounded, color: liked ? _accent : Colors.white),
+          Icon(liked ? Icons.favorite_rounded : Icons.play_arrow_rounded, color: liked ? _th.accent : Colors.white),
         ]),
       ),
     );
@@ -363,109 +378,145 @@ class _MainScreenState extends State<MainScreen> {
   Widget _buildHome() {
     return ListView(children: [
       if (!_loggedIn)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: glassBox(onTap: () => setState(() => _tab = 2), child: Row(children: [Icon(Icons.login_rounded, color: _accent), const SizedBox(width: 12), const Expanded(child: Text("Нажмите, чтобы войти в аккаунт Яндекс Музыки и включить синхронизацию", style: TextStyle(fontWeight: FontWeight.w600)))])),
-        ),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: liquidGlass(onTap: () => setState(() => _tab = 2), child: Row(children: [Icon(Icons.login_rounded, color: _th.accent), const SizedBox(width: 12), const Expanded(child: Text("Войдите в Яндекс Музыку во вкладке Настройки", style: TextStyle(fontWeight: FontWeight.w600)))]))),
       Row(children: [
-          Expanded(child: glassBox(radius: 16, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: TextField(controller: _searchCtrl, decoration: const InputDecoration(hintText: "Поиск в Яндекс Музыке...", border: InputBorder.none), onSubmitted: _doSearch))),
-          const SizedBox(width: 8),
-          glassBox(radius: 16, onTap: () => _doSearch(_searchCtrl.text), child: const Icon(Icons.search_rounded)),
+        Expanded(child: liquidGlass(r: _radius * 0.75, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: TextField(controller: _searchCtrl, decoration: const InputDecoration(hintText: "Поиск в Яндекс Музыке...", border: InputBorder.none), onSubmitted: _doSearch))),
+        const SizedBox(width: 8),
+        liquidGlass(r: _radius * 0.75, onTap: () => _doSearch(_searchCtrl.text), child: const Icon(Icons.search_rounded)),
+      ]),
+      const SizedBox(height: 16),
+      liquidGlass(
+        pad: const EdgeInsets.all(20), onTap: _playWave,
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Моя волна", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))]),
+            const SizedBox(height: 4),
+            Text(_loggedIn ? "Поток Яндекс ID • ${_th.name}" : "Требуется вход в Яндекс", style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ])),
+          CircleAvatar(radius: 26, backgroundColor: _th.accent, child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 32)),
         ]),
-        const SizedBox(height: 16),
-        glassBox(
-          radius: 26, pad: const EdgeInsets.all(20), onTap: _playWave,
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [Icon(Icons.auto_awesome, color: _accent), const SizedBox(width: 8), const Text("Моя волна", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))]),
-              const SizedBox(height: 4),
-              Text(_loggedIn ? "Синхронизировано с Яндекс ID (${YandexApi.uid})" : "Требуется вход в Яндекс", style: const TextStyle(color: Colors.white70, fontSize: 13)),
-            ])),
-            CircleAvatar(radius: 26, backgroundColor: _accent, child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 32)),
-          ]),
-        ),
-        if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
-        const SizedBox(height: 16),
-        ..._searchRes.asMap().entries.map((e) => _trackTile(e.value, _searchRes, e.key)),
-      ],
-    );
+      ),
+      if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
+      const SizedBox(height: 16),
+      ..._searchRes.asMap().entries.map((e) => _trackTile(e.value, _searchRes, e.key)),
+    ]);
   }
 
   Widget _buildFavs() {
     return ListView(children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const Text("Мне нравится", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-        IconButton(icon: const Icon(Icons.sync_rounded), onPressed: _initSession),
-      ]),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text("Мне нравится", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), IconButton(icon: const Icon(Icons.sync_rounded), onPressed: _initSession)]),
       const SizedBox(height: 12),
       ..._favs.asMap().entries.map((e) => _trackTile(e.value, _favs, e.key, liked: true)),
     ]);
   }
+
   Widget _buildSettings() {
-    const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbb63f51476fa51b33617d51f279';
+    const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d';
     return ListView(children: [
-      const Text("Аккаунт Яндекс Музыки", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const Text("Кастомизация Liquid Glass", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
       const SizedBox(height: 14),
-      glassBox(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_loggedIn ? "Подключен аккаунт ID: ${YandexApi.uid}" : "1. Скопируйте ссылку авторизации, откройте в браузере и войдите в Яндекс:", style: TextStyle(color: _loggedIn ? Colors.greenAccent : Colors.white)),
-        const SizedBox(height: 8),
-        ElevatedButton.icon(
-          icon: const Icon(Icons.copy_rounded),
-          label: const Text("Скопировать ссылку входа Яндекс"),
-          onPressed: () {
-            Clipboard.setData(const ClipboardData(text: authUrl));
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ссылка скопирована! Откройте её в браузере, войдите и скопируйте token из адресной строки')));
-          },
-        ),
-        const SizedBox(height: 12),
-        const Text("2. Вставьте полученный токен (y0_AgA...):", style: TextStyle(fontSize: 13, color: Colors.white70)),
-        TextField(controller: _tokenCtrl, decoration: const InputDecoration(hintText: "y0_AgAAAA...")),
+      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("Цветовая тема интерфейса", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
         const SizedBox(height: 10),
-        ElevatedButton(onPressed: () => _saveToken(_tokenCtrl.text), child: const Text("Войти и синхронизировать")),
+        Wrap(spacing: 10, runSpacing: 10, children: kThemes.asMap().entries.map((e) {
+          final sel = e.key == _themeIdx;
+          return GestureDetector(
+            onTap: () { setState(() => _themeIdx = e.key); _saveUi(); },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: sel ? e.value.accent.withOpacity(0.28) : Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(14), border: Border.all(color: sel ? e.value.accent : Colors.white24, width: 1.5)),
+cat << 'EOF' >> lib/main.dart
+              child: Row(mainAxisSize: MainAxisSize.min, children: [CircleAvatar(radius: 7, backgroundColor: e.value.accent), const SizedBox(width: 8), Text(e.value.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))]),
+            ),
+          );
+        }).toList()),
+        const Divider(height: 24, color: Colors.white12),
+        Text("Размытие стекла (Blur): ${_blur.toInt()}"),
+        Slider(value: _blur, min: 0, max: 40, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); }),
+        Text("Плотность стекла: ${(_opacity * 100).toInt()}%"),
+        Slider(value: _opacity, min: 0.04, max: 0.30, activeColor: _th.accent, onChanged: (v) { setState(() => _opacity = v); _saveUi(); }),
+        Text("Скругление углов: ${_radius.toInt()}"),
+        Slider(value: _radius, min: 10, max: 34, activeColor: _th.accent, onChanged: (v) { setState(() => _radius = v); _saveUi(); }),
+        Text("Свечение граней (Блик): ${(_glare * 100).toInt()}%"),
+        Slider(value: _glare, min: 0.05, max: 0.70, activeColor: _th.accent, onChanged: (v) { setState(() => _glare = v); _saveUi(); }),
       ])),
       const SizedBox(height: 16),
-      glassBox(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text("Размытие Liquid Glass: ${_blur.toInt()}"),
-        Slider(value: _blur, min: 0, max: 35, activeColor: _accent, onChanged: (v) => setState(() => _blur = v)),
-        Text("Плотность стекла: ${(_opacity * 100).toInt()}%"),
-        Slider(value: _opacity, min: 0.04, max: 0.30, activeColor: _accent, onChanged: (v) => setState(() => _opacity = v)),
+      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_loggedIn ? "Аккаунт Яндекс ID: ${YandexApi.uid}" : "Авторизация Яндекс Музыки", style: TextStyle(fontWeight: FontWeight.w600, color: _loggedIn ? Colors.greenAccent : Colors.white)),
+        const SizedBox(height: 8),
+        ElevatedButton.icon(icon: const Icon(Icons.copy_rounded), label: const Text("Скопировать ссылку входа"), onPressed: () { Clipboard.setData(const ClipboardData(text: authUrl)); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ссылка скопирована!'))); }),
+        TextField(controller: _tokenCtrl, decoration: const InputDecoration(hintText: "Токен y0_...")),
+        const SizedBox(height: 8),
+        ElevatedButton(onPressed: () => _saveToken(_tokenCtrl.text), child: const Text("Войти и синхронизировать")),
       ])),
     ]);
   }
-
   Widget _buildDock() {
+    final alignX = _tab == 0 ? -1.0 : (_tab == 1 ? 0.0 : 1.0);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (_current != null)
-        glassBox(radius: 20, pad: const EdgeInsets.all(8), onTap: _openFullPlayer, child: Row(children: [
+        liquidGlass(r: _radius * 0.85, pad: const EdgeInsets.all(8), onTap: _openFullPlayer, child: Row(children: [
           ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(_current!.thumb, width: 44, height: 44, fit: BoxFit.cover)),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
             Text(_current!.artist, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 11)),
           ])),
-          IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _accent), onPressed: () => _toggleFav(_current!)),
+          IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _th.accent), onPressed: () => _toggleFav(_current!)),
           StreamBuilder<PlaybackState>(stream: _audioHandler.playbackState, builder: (_, snap) {
             final playing = snap.data?.playing ?? false;
             return IconButton(icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 30), onPressed: playing ? _audioHandler.pause : _audioHandler.play);
           }),
         ])),
       const SizedBox(height: 8),
-      glassBox(radius: 26, pad: const EdgeInsets.symmetric(vertical: 6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-        _navBtn(Icons.home_rounded, "Меню", 0),
-        _navBtn(Icons.favorite_rounded, "Любимое", 1),
-        _navBtn(Icons.tune_rounded, "Настройки", 2),
-      ])),
+      liquidGlass(
+        r: 30, pad: const EdgeInsets.all(5),
+        child: SizedBox(
+          height: 54,
+          child: Stack(children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutBack,
+              alignment: Alignment(alignX, 0),
+              child: FractionallySizedBox(
+                widthFactor: 0.333,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(25),
+                    gradient: LinearGradient(colors: [_th.accent.withOpacity(0.35), Colors.white.withOpacity(0.18)]),
+                    border: Border.all(color: Colors.white.withOpacity(_glare + 0.15), width: 1.2),
+                  ),
+                ),
+              ),
+            ),
+            Row(children: [
+              _navBtn(Icons.home_rounded, "Меню", 0),
+              _navBtn(Icons.favorite_rounded, "Любимое", 1),
+              _navBtn(Icons.tune_rounded, "Настройки", 2),
+            ]),
+          ]),
+        ),
+      ),
     ]);
   }
 
   Widget _navBtn(IconData ico, String lbl, int idx) {
     final act = _tab == idx;
-    return GestureDetector(
-      onTap: () => setState(() => _tab = idx),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(ico, color: act ? _accent : Colors.white70),
-        Text(lbl, style: TextStyle(fontSize: 11, color: act ? _accent : Colors.white70)),
-      ]),
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _tab = idx),
+        child: AnimatedScale(
+          scale: act ? 1.08 : 0.95,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutBack,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(ico, color: act ? _th.accent : Colors.white70, size: 22),
+            Text(lbl, style: TextStyle(fontSize: 10, fontWeight: act ? FontWeight.bold : FontWeight.normal, color: act ? _th.accent : Colors.white70)),
+          ]),
+        ),
+      ),
     );
   }
 }

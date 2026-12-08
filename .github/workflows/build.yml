@@ -15,8 +15,9 @@ jobs:
           java-version: '17'
       - name: Create Android platform files
         run: flutter create --platforms=android --org com.liquidglass .
-      - name: Configure AndroidManifest for HyperIsland & Audio
+      - name: Configure Manifest & Signing
         run: |
+          keytool -genkey -v -keystore android/app/release.jks -storepass 123456 -keypass 123456 -alias glasskey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=GlassMusic, OU=Dev, O=Glass, L=Vladivostok, S=Primorye, C=RU"
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
@@ -26,6 +27,7 @@ jobs:
           <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
           <application"""
           s = s.replace("<application", perms)
+          s = s.replace("android:label=\"my_player\"", "android:label=\"Glass Music\"")
           s = s.replace("android:name=\".MainActivity\"", "android:name=\"com.ryanheise.audioservice.AudioServiceActivity\"")
           svc = """<service android:name="com.ryanheise.audioservice.AudioService" android:foregroundServiceType="mediaPlayback" android:exported="true">
               <intent-filter>
@@ -35,6 +37,13 @@ jobs:
           </application>"""
           s = s.replace("</application>", svc)
           open(p, "w").write(s)
+
+          g = "android/app/build.gradle.kts"
+          if not __import__("os").path.exists(g): g = "android/app/build.gradle"
+          gs = open(g).read()
+          gs = gs.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.create(\"release\") { storeFile = file(\"release.jks\"); storePassword = \"123456\"; keyAlias = \"glasskey\"; keyPassword = \"123456\" }")
+          gs = gs.replace("signingConfig signingConfigs.debug", "signingConfigs { release { storeFile file(\"release.jks\"); storePassword \"123456\"; keyAlias \"glasskey\"; keyPassword \"123456\" } }; buildTypes { release { signingConfig signingConfigs.release } }")
+          open(g, "w").write(gs)
           '
       - name: Build APK
         run: flutter build apk --release --target-platform android-arm64
