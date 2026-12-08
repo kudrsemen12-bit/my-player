@@ -2,8 +2,8 @@ import os, json, threading, subprocess, yt_dlp
 import flet as ft
 import flet_audio as fta
 
-FAV_FILE = "/storage/emulated/0/yt_glass_favs.json"
-COOKIE_FILE = "/storage/emulated/0/yt_cookies.txt"
+FAV_FILE = os.getcwd() + "/yt_glass_favs.json"
+COOKIE_FILE = os.getcwd() + "/yt_cookies.txt"
 
 def load_favs():
     if os.path.exists(FAV_FILE):
@@ -144,7 +144,7 @@ def main(page: ft.Page):
 
         def work():
             try:
-                cache_dir = "/storage/emulated/0/yt_glass_cache"
+                cache_dir = os.getcwd() + "/yt_glass_cache"
                 os.makedirs(cache_dir, exist_ok=True)
                 out_tpl = os.path.join(cache_dir, f"{item['id']}.%(ext)s")
                 existing = [os.path.join(cache_dir, f) for f in os.listdir(cache_dir) if f.startswith(item['id'] + ".")]
