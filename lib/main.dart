@@ -388,7 +388,6 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
         }).toList()),
         const Divider(height: 24, color: Colors.white12),
         Text("Размытие стекла (Blur): ${_blur.toInt()}"),
-cat << 'EOF' >> lib/main.dart
         Slider(value: _blur, min: 0, max: 40, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); }),
         Text("Плотность стекла: ${(_opacity * 100).toInt()}%"),
         Slider(value: _opacity, min: 0.04, max: 0.30, activeColor: _th.accent, onChanged: (v) { setState(() => _opacity = v); _saveUi(); }),
