@@ -368,7 +368,6 @@ class _MainScreenState extends State<MainScreen> {
           child: glassBox(onTap: () => setState(() => _tab = 2), child: Row(children: [Icon(Icons.login_rounded, color: _accent), const SizedBox(width: 12), const Expanded(child: Text("Нажмите, чтобы войти в аккаунт Яндекс Музыки и включить синхронизацию", style: TextStyle(fontWeight: FontWeight.w600)))])),
         ),
       Row(children: [
-cat << 'EOF' >> lib/main.dart
           Expanded(child: glassBox(radius: 16, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: TextField(controller: _searchCtrl, decoration: const InputDecoration(hintText: "Поиск в Яндекс Музыке...", border: InputBorder.none), onSubmitted: _doSearch))),
           const SizedBox(width: 8),
           glassBox(radius: 16, onTap: () => _doSearch(_searchCtrl.text), child: const Icon(Icons.search_rounded)),
