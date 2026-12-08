@@ -16,8 +16,6 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
       - name: Install Flet
         run: pip install "flet[all]"
       - name: Build APK
