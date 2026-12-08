@@ -13,6 +13,7 @@ def main(page: ft.Page):
     page.services.append(audio)
 
     track_title = ft.Text("Выберите трек", size=18, weight=ft.FontWeight.BOLD)
+    root_status = ft.Text("Root: не проверен", size=14, color=ft.Colors.GREY_400)
     tracks_view = ft.ListView(expand=True, spacing=8)
 
     def play_song(path, name):
@@ -23,8 +24,9 @@ def main(page: ft.Page):
 
     def check_root(e):
         res = subprocess.run(["su", "-c", "id"], capture_output=True, text=True)
-        status = "Root доступен!" if "uid=0" in res.stdout else "Нет доступа"
-        page.show_dialog(ft.SnackBar(ft.Text(status)))
+        root_status.value = "Root: ДОСТУПЕН (uid=0)" if "uid=0" in res.stdout else "Root: нет доступа"
+        root_status.color = ft.Colors.GREEN_400 if "uid=0" in res.stdout else ft.Colors.RED_400
+        page.update()
 
     if os.path.exists(music_dir):
         for f in sorted(os.listdir(music_dir)):
@@ -42,11 +44,11 @@ def main(page: ft.Page):
         [
             ft.IconButton(ft.Icons.PAUSE_CIRCLE, icon_size=40, on_click=lambda _: audio.pause()),
             ft.IconButton(ft.Icons.PLAY_CIRCLE, icon_size=40, on_click=lambda _: audio.resume()),
-            ft.ElevatedButton("Тест Root", on_click=check_root),
+            ft.Button("Тест Root", on_click=check_root),
         ],
         alignment=ft.MainAxisAlignment.CENTER,
     )
 
-    page.add(track_title, controls, ft.Divider(), tracks_view)
+    page.add(track_title, root_status, controls, ft.Divider(), tracks_view)
 
 ft.run(main)
