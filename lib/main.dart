@@ -168,17 +168,12 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _animCtrl;
-  final _searchCtrl = TextEditingController();
-  final _tokenCtrl = TextEditingController();
-  int _tab = 0, _themeIdx = 0;
-  double _blur = 24, _opacity = 0.13, _radius = 24, _glare = 0.35;
-  List<YTrack> _favs = [], _searchRes = [];
-  YTrack? _current;
-  bool _loading = false, _loggedIn = false;
-
-  GlassTheme get _th => kThemes[_themeIdx];
+  Widget _trackTile(YTrack t, List<YTrack> q, int idx, {bool liked = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: liquidGlass(r: _radius * 0.75, pad: const EdgeInsets.all(10), onTap: () => (_audioHandler as YandexAudioHandler).playTrack(t, newQueue: q, index: idx), child: Row(children: [
+        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.thumb, width: 48, height: 48, fit: BoxFit.cover)),
+        const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)), Text(t.artist, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 12))])),
         Icon(liked ? Icons.favorite_rounded : Icons.play_arrow_rounded, color: liked ? _th.accent : Colors.white),
       ])),
