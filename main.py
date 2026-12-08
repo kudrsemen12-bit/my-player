@@ -144,20 +144,36 @@ def main(page: ft.Page):
 
         def work():
             try:
-                opts = {"format": "bestaudio[ext=m4a]/bestaudio/best", "quiet": True, "noplaylist": True, "extractor_args": {"youtube": {"player_client": ["android", "ios"]}}}
-                if os.path.exists(COOKIE_FILE):
-                    opts["cookiefile"] = COOKIE_FILE
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(item["url"], download=False)
-                audio.src = info["url"]
-                audio.play()
+                cache_dir = "/storage/emulated/0/yt_glass_cache"
+                os.makedirs(cache_dir, exist_ok=True)
+                out_tpl = os.path.join(cache_dir, f"{item['id']}.%(ext)s")
+                existing = [os.path.join(cache_dir, f) for f in os.listdir(cache_dir) if f.startswith(item['id'] + ".")]
+                if existing:
+                    local_file = existing[0]
+                else:
+                    opts = {
+                        "format": "bestaudio[ext=m4a]/bestaudio/best",
+                        "outtmpl": out_tpl,
+                        "quiet": True,
+                        "noplaylist": True,
+                        "nocheckcertificate": True,
+                        "extractor_args": {"youtube": {"player_client": ["android", "web"]}},
+                    }
+                    if os.path.exists(COOKIE_FILE):
+                        opts["cookiefile"] = COOKIE_FILE
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        info = ydl.extract_info(item["url"], download=True)
+                        local_file = ydl.prepare_filename(info)
+                audio.src = local_file
                 st["has_src"], st["playing"] = True, True
                 m_play.icon = ft.Icons.PAUSE_ROUNDED
                 f_play.icon = ft.Icons.PAUSE_ROUNDED
                 m_sub.value = item["artist"]
+                page.update()
+                audio.play()
             except Exception as ex:
-                m_sub.value = f"Ошибка: {str(ex)[:32]}"
-            page.update()
+                m_sub.value = f"Ошибка: {str(ex)[:35]}"
+                page.update()
 
         threading.Thread(target=work, daemon=True).start()
 
