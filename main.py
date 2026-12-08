@@ -50,10 +50,10 @@ def main(page: ft.Page):
         return "https://youtube.com" + vid
     m_cov = ft.Image(src="", width=44, height=44, border_radius=10, fit="cover", visible=False)
     m_tit = ft.Text("Ничего не играет", size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
-    m_sub = ft.Text("Запустите Мою волну или найдите трек", size=11, color=ft.Colors.WHITE70, max_lines=1)
+    m_sub = ft.Text("Запустите Мою волну или найдите трек", size=11, color=ft.Colors.WHITE_70, max_lines=1)
     m_play = ft.IconButton(ft.Icons.PLAY_ARROW_ROUNDED, icon_size=30, icon_color="#FFFFFF")
     m_like = ft.IconButton(ft.Icons.FAVORITE_BORDER_ROUNDED, icon_size=22, icon_color="#FFFFFF")
-    m_prog = ft.ProgressBar(value=0, height=2, color=st["acc"], bgcolor=ft.Colors.WHITE24)
+    m_prog = ft.ProgressBar(value=0, height=2, color=st["acc"], bgcolor=ft.Colors.WHITE_24)
 
     def upd_like():
         c = st["cur"]
@@ -121,7 +121,7 @@ def main(page: ft.Page):
         threading.Thread(target=work, daemon=True).start()
 
     res_col = ft.Column(spacing=8)
-    wave_st = ft.Text("Бесконечный поток под ваш вкус", size=13, color=ft.Colors.WHITE70)
+    wave_st = ft.Text("Бесконечный поток под ваш вкус", size=13, color=ft.Colors.WHITE_70)
 
     def fetch_yt(query, limit=12, auto=False):
         if not query:
@@ -139,7 +139,7 @@ def main(page: ft.Page):
                     play_item(items[0], items, 0)
                 else:
                     wave_st.value = "Бесконечный поток под ваш вкус"
-                    res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
+                    res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE_70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
                 page.update()
             except Exception as ex:
                 wave_st.value = f"Ошибка: {str(ex)[:28]}"
@@ -157,16 +157,16 @@ def main(page: ft.Page):
         fav_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=10)
         if st["favs"]:
             for i, it in enumerate(st["favs"][:10]):
-                fav_row.controls.append(glass(w=130, r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Column([ft.Image(src=it["thumb"], width=110, height=110, border_radius=12, fit="cover"), ft.Text(it["title"], size=12, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=10, color=ft.Colors.WHITE60, max_lines=1)], spacing=4)))
+                fav_row.controls.append(glass(w=130, r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Column([ft.Image(src=it["thumb"], width=110, height=110, border_radius=12, fit="cover"), ft.Text(it["title"], size=12, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=10, color=ft.Colors.WHITE_60, max_lines=1)], spacing=4)))
         else:
-            fav_row.controls.append(glass(r=16, p=14, content=ft.Text("Ставьте лайки трекам, они появятся здесь", size=12, color=ft.Colors.WHITE70)))
+            fav_row.controls.append(glass(r=16, p=14, content=ft.Text("Ставьте лайки трекам, они появятся здесь", size=12, color=ft.Colors.WHITE_70)))
 
         recs = [("Ночной драйв", "night drive synthwave phonk"), ("Чистый Hi-Res", "audiophile lossless acoustic"), ("Мировые хиты", "global top 50 hits"), ("Энергия", "upbeat electronic workout mix")]
         if st["favs"]:
             fa = st["favs"][0]["artist"]
             recs.insert(0, (f"Микс: {fa[:12]}", f"{fa} best songs"))
 
-        alb_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=12, controls=[glass(w=145, h=130, r=20, p=14, click=lambda e, query=q: fetch_yt(query, 15, True), content=ft.Column([ft.Container(width=38, height=38, border_radius=12, bgcolor=ft.Colors.with_opacity(0.35, st["acc"]), content=ft.Icon(ft.Icons.ALBUM_ROUNDED, color="#FFFFFF"), alignment=ft.Alignment(0, 0)), ft.Text(tit, size=14, weight=ft.FontWeight.BOLD, max_lines=2), ft.Text("Подборка", size=11, color=ft.Colors.WHITE60)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)) for tit, q in recs])
+        alb_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=12, controls=[glass(w=145, h=130, r=20, p=14, click=lambda e, query=q: fetch_yt(query, 15, True), content=ft.Column([ft.Container(width=38, height=38, border_radius=12, bgcolor=ft.Colors.with_opacity(0.35, st["acc"]), content=ft.Icon(ft.Icons.ALBUM_ROUNDED, color="#FFFFFF"), alignment=ft.Alignment(0, 0)), ft.Text(tit, size=14, weight=ft.FontWeight.BOLD, max_lines=2), ft.Text("Подборка", size=11, color=ft.Colors.WHITE_60)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)) for tit, q in recs])
 
         wave_card = ft.Container(border_radius=26, padding=20, on_click=start_wave, gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=[ft.Colors.with_opacity(0.45, st["acc"]), ft.Colors.with_opacity(0.15, "#5E5CE6")]), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.35, "#FFFFFF")), blur=ft.Blur(st["blur"], st["blur"], ft.BlurTileMode.CLAMP), content=ft.Row([ft.Column([ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME, color="#FFFFFF", size=22), ft.Text("Моя волна", size=22, weight=ft.FontWeight.BOLD)], spacing=8), wave_st], expand=True, spacing=6), ft.Container(width=52, height=52, border_radius=26, bgcolor="#FFFFFF", content=ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#000000", size=32), alignment=ft.Alignment(0, 0))]))
 
@@ -179,10 +179,10 @@ def main(page: ft.Page):
     def favs_view():
         col = ft.Column(spacing=10)
         if not st["favs"]:
-            col.controls.append(glass(r=20, p=20, content=ft.Text("Пока пусто. Нажмите сердечко в плеере.", size=14, color=ft.Colors.WHITE70)))
+            col.controls.append(glass(r=20, p=20, content=ft.Text("Пока пусто. Нажмите сердечко в плеере.", size=14, color=ft.Colors.WHITE_70)))
         else:
-            col.controls = [glass(r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Row([ft.Image(src=it["thumb"], width=50, height=50, border_radius=12, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE70)], expand=True, spacing=3), ft.Icon(ft.Icons.FAVORITE_ROUNDED, color=st["acc"], size=20)], spacing=12)) for i, it in enumerate(st["favs"])]
-        return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=14, controls=[ft.Text("Понравившаяся музыка", size=22, weight=ft.FontWeight.BOLD), ft.Text(f"Треков: {len(st['favs'])}", size=13, color=ft.Colors.WHITE60), col, ft.Container(height=150)])
+            col.controls = [glass(r=18, p=10, click=lambda e, x=it, idx=i: play_item(x, st["favs"], idx), content=ft.Row([ft.Image(src=it["thumb"], width=50, height=50, border_radius=12, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE_70)], expand=True, spacing=3), ft.Icon(ft.Icons.FAVORITE_ROUNDED, color=st["acc"], size=20)], spacing=12)) for i, it in enumerate(st["favs"])]
+        return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=14, controls=[ft.Text("Понравившаяся музыка", size=22, weight=ft.FontWeight.BOLD), ft.Text(f"Треков: {len(st['favs'])}", size=13, color=ft.Colors.WHITE_60), col, ft.Container(height=150)])
 
     def settings_view():
         def set_th(acc, bg):
@@ -203,20 +203,20 @@ def main(page: ft.Page):
         return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=16, controls=[
             ft.Text("Настройки интерфейса", size=22, weight=ft.FontWeight.BOLD),
             glass(r=22, p=18, content=ft.Column([
-                ft.Text("Акцент Liquid Glass", size=15, weight=ft.FontWeight.W_600), th_row, ft.Divider(color=ft.Colors.WHITE12),
+                ft.Text("Акцент Liquid Glass", size=15, weight=ft.FontWeight.W_600), th_row, ft.Divider(color=ft.Colors.WHITE_12),
                 ft.Text(f"Размытие стекла (Blur): {st['blur']}", size=14),
                 ft.Slider(min=0, max=35, value=st["blur"], active_color=st["acc"], on_change_end=lambda e: (st.update({"blur": int(e.control.value)}), render())),
                 ft.Text(f"Плотность стекла: {int(st['op'] * 100)}%", size=14),
                 ft.Slider(min=0.04, max=0.30, value=st["op"], active_color=st["acc"], on_change_end=lambda e: (st.update({"op": round(float(e.control.value), 2)}), render())),
             ], spacing=10)),
-            glass(r=22, p=18, content=ft.Row([ft.Icon(ft.Icons.SECURITY_ROUNDED, color="#30D158" if r_ok else "#FF453A"), ft.Column([ft.Text("Root-права (Xiaomi 13 Ultra)", size=14, weight=ft.FontWeight.W_600), ft.Text("Активны (uid=0)" if r_ok else "Не выданы", size=12, color=ft.Colors.WHITE70)], expand=True)], spacing=12)),
+            glass(r=22, p=18, content=ft.Row([ft.Icon(ft.Icons.SECURITY_ROUNDED, color="#30D158" if r_ok else "#FF453A"), ft.Column([ft.Text("Root-права (Xiaomi 13 Ultra)", size=14, weight=ft.FontWeight.W_600), ft.Text("Активны (uid=0)" if r_ok else "Не выданы", size=12, color=ft.Colors.WHITE_70)], expand=True)], spacing=12)),
             ft.Container(height=150),
         ])
 
     def build_dock():
         def nav(ico, lbl, idx):
             act = st["tab"] == idx
-            c = st["acc"] if act else ft.Colors.WHITE70
+            c = st["acc"] if act else ft.Colors.WHITE_70
             return ft.Container(expand=True, padding=ft.Padding(0, 6, 0, 6), border_radius=18, bgcolor=ft.Colors.with_opacity(0.16, st["acc"]) if act else None, on_click=lambda _: (st.update({"tab": idx}), render()), content=ft.Column([ft.Icon(ico, color=c, size=24), ft.Text(lbl, size=11, color=c, weight=ft.FontWeight.W_600 if act else ft.FontWeight.NORMAL)], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2))
 
         m_bar = glass(r=20, p=8, content=ft.Column([ft.Row([m_cov, ft.Column([m_tit, m_sub], expand=True, spacing=2), m_like, m_play], spacing=8), m_prog], spacing=4))
