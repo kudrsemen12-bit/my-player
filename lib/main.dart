@@ -141,3 +141,339 @@ const kThemes = [
 ];
 
 
+class LiquidGlassApp extends StatelessWidget {
+  const LiquidGlassApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(useMaterial3: true), home: const MainScreen());
+}
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _animCtrl;
+  final _searchCtrl = TextEditingController();
+  final _tokenCtrl = TextEditingController();
+  int _tab = 0, _themeIdx = 0;
+  double _blur = 24, _opacity = 0.13, _radius = 24, _glare = 0.35;
+  List<YTrack> _favs = [], _searchRes = [];
+  YTrack? _current;
+  bool _loading = false, _loggedIn = false;
+
+  GlassTheme get _th => kThemes[_themeIdx];
+
+  @override
+  void initState() {
+    super.initState();
+    _animCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 9))..repeat(reverse: true);
+    _initSession();
+    _audioHandler.mediaItem.listen((m) {
+      if (m != null && mounted) setState(() => _current = YTrack(id: m.id, albumId: '', title: m.title, artist: m.artist ?? '', thumb: m.artUri.toString(), durationMs: m.duration?.inMilliseconds ?? 0));
+    });
+  }
+
+  @override
+  void dispose() { _animCtrl.dispose(); super.dispose(); }
+
+  Future<void> _initSession() async {
+    final p = await SharedPreferences.getInstance();
+    setState(() {
+      _themeIdx = p.getInt('th') ?? 0; _blur = p.getDouble('blur') ?? 24;
+      _opacity = p.getDouble('op') ?? 0.13; _radius = p.getDouble('rad') ?? 24; _glare = p.getDouble('glare') ?? 0.35;
+    });
+    final savedToken = p.getString('ym_token') ?? '';
+    if (savedToken.isNotEmpty) {
+      _tokenCtrl.text = savedToken;
+      if (await YandexApi.initAccount(savedToken)) {
+        final likes = await YandexApi.getLikes();
+        if (mounted) setState(() { _loggedIn = true; _favs = likes; });
+      }
+    }
+  }
+
+  Future<void> _saveUi() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('th', _themeIdx); await p.setDouble('blur', _blur);
+    await p.setDouble('op', _opacity); await p.setDouble('rad', _radius); await p.setDouble('glare', _glare);
+  }
+
+  Future<void> _saveToken(String t) async {
+    setState(() => _loading = true);
+    if (await YandexApi.initAccount(t)) {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('ym_token', t.trim());
+      final likes = await YandexApi.getLikes();
+      setState(() { _loggedIn = true; _favs = likes; _loading = false; _tab = 0; });
+    } else {
+      setState(() => _loading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Неверный токен Яндекс Музыки')));
+    }
+  }
+
+  Future<void> _toggleFav(YTrack t) async {
+    final exists = _favs.any((x) => x.id == t.id);
+    setState(() { if (exists) { _favs.removeWhere((x) => x.id == t.id); } else { _favs.insert(0, t); } });
+    await YandexApi.toggleLike(t, !exists);
+  }
+
+  Future<void> _playWave() async {
+    if (!_loggedIn) { setState(() => _tab = 2); return; }
+    setState(() => _loading = true);
+    final wave = await YandexApi.getMyWave(lastId: _current?.id);
+    setState(() { _searchRes = wave; _loading = false; });
+    if (wave.isNotEmpty) (_audioHandler as YandexAudioHandler).playTrack(wave[0], newQueue: wave, index: 0);
+  }
+
+  Future<void> _doSearch(String q) async {
+    if (!_loggedIn) { setState(() => _tab = 2); return; }
+    if (q.trim().isEmpty) return;
+    setState(() => _loading = true);
+    final res = await YandexApi.search(q);
+    setState(() { _searchRes = res; _loading = false; });
+  }
+
+  String _fmtDur(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  Widget liquidGlass({required Widget child, double? r, EdgeInsets? pad, VoidCallback? onTap}) {
+    final rad = r ?? _radius;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(rad), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.28), blurRadius: 20, offset: const Offset(0, 8))]),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(rad),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: _blur, sigmaY: _blur),
+            child: Container(
+              padding: pad ?? const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(rad),
+                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white.withOpacity(_opacity + (_glare * 0.14)), Colors.white.withOpacity(_opacity * 0.5)]),
+                border: Border.all(color: Colors.white.withOpacity(_glare), width: 1.2),
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+  void _openFullPlayer() {
+    if (_current == null) return;
+    final p = (_audioHandler as YandexAudioHandler).player;
+    showModalBottomSheet(
+      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setModal) => Container(
+          height: MediaQuery.of(context).size.height * 0.92,
+          decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _th.bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(34))),
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32), onPressed: () => Navigator.pop(ctx)), const Text("Моя волна • Яндекс", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)), const SizedBox(width: 40)]),
+            ClipRRect(borderRadius: BorderRadius.circular(_radius), child: Image.network(_current!.thumb, width: 280, height: 280, fit: BoxFit.cover)),
+            Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), Text(_current!.artist, maxLines: 1, style: const TextStyle(fontSize: 15, color: Colors.white70))])),
+              IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _th.accent, size: 30), onPressed: () { _toggleFav(_current!); setModal(() {}); }),
+            ]),
+            StreamBuilder<Duration>(stream: p.positionStream, builder: (_, snap) {
+              final pos = snap.data ?? Duration.zero;
+              final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
+              final maxMs = tot.inMilliseconds > 0 ? tot.inMilliseconds.toDouble() : 1.0;
+              return Column(children: [
+                Slider(value: pos.inMilliseconds.clamp(0, maxMs.toInt()).toDouble(), min: 0, max: maxMs, activeColor: _th.accent, onChanged: (v) => p.seek(Duration(milliseconds: v.toInt()))),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(_fmtDur(pos), style: const TextStyle(fontSize: 12, color: Colors.white70)), Text(_fmtDur(tot), style: const TextStyle(fontSize: 12, color: Colors.white70))]),
+              ]);
+            }),
+            StreamBuilder<PlaybackState>(stream: _audioHandler.playbackState, builder: (_, snap) {
+              final playing = snap.data?.playing ?? false;
+              return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                IconButton(icon: const Icon(Icons.skip_previous_rounded, size: 42), onPressed: _audioHandler.skipToPrevious),
+                CircleAvatar(radius: 36, backgroundColor: _th.accent, child: IconButton(icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 40), onPressed: playing ? _audioHandler.pause : _audioHandler.play)),
+                IconButton(icon: const Icon(Icons.skip_next_rounded, size: 42), onPressed: _audioHandler.skipToNext),
+              ]);
+            }),
+            liquidGlass(onTap: () { Navigator.pop(ctx); _playWave(); }, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Дальше по Моей волне")])),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: AnimatedBuilder(
+        animation: _animCtrl,
+        builder: (_, child) {
+          final v = _animCtrl.value;
+          return Container(
+            decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment(-1 + v * 0.6, -1), end: Alignment(1, 1 - v * 0.6), colors: _th.bg)),
+            child: Stack(children: [
+              Positioned(top: 60 + math.sin(v * math.pi) * 40, left: -40 + v * 60, child: Container(width: 240, height: 240, decoration: BoxDecoration(shape: BoxShape.circle, color: _th.accent.withOpacity(0.18)))),
+              Positioned(bottom: 140 - math.cos(v * math.pi) * 40, right: -50 + v * 50, child: Container(width: 260, height: 260, decoration: BoxDecoration(shape: BoxShape.circle, color: _th.accent.withOpacity(0.14)))),
+              child!,
+            ]),
+          );
+        },
+        child: SafeArea(child: Stack(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 155), child: AnimatedSwitcher(duration: const Duration(milliseconds: 280), child: KeyedSubtree(key: ValueKey(_tab), child: _tab == 0 ? _buildHome() : (_tab == 1 ? _buildFavs() : _buildSettings())))),
+          Positioned(left: 16, right: 16, bottom: 10, child: _buildDock()),
+        ])),
+      ),
+    );
+  }
+
+  Widget _trackTile(YTrack t, List<YTrack> q, int idx, {bool liked = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: liquidGlass(r: _radius * 0.75, pad: const EdgeInsets.all(10), onTap: () => (_audioHandler as YandexAudioHandler).playTrack(t, newQueue: q, index: idx), child: Row(children: [
+        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.thumb, width: 48, height: 48, fit: BoxFit.cover)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)), Text(t.artist, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 12))])),
+        Icon(liked ? Icons.favorite_rounded : Icons.play_arrow_rounded, color: liked ? _th.accent : Colors.white),
+      ])),
+    );
+  }
+
+  Widget _buildHome() {
+    return ListView(children: [
+      if (!_loggedIn) Padding(padding: const EdgeInsets.only(bottom: 12), child: liquidGlass(onTap: () => setState(() => _tab = 2), child: Row(children: [Icon(Icons.login_rounded, color: _th.accent), const SizedBox(width: 12), const Expanded(child: Text("Войдите в Яндекс Музыку во вкладке Настройки", style: TextStyle(fontWeight: FontWeight.w600)))]))),
+      Row(children: [
+        Expanded(child: liquidGlass(r: _radius * 0.75, pad: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: TextField(controller: _searchCtrl, decoration: const InputDecoration(hintText: "Поиск в Яндекс Музыке...", border: InputBorder.none), onSubmitted: _doSearch))),
+        const SizedBox(width: 8),
+        liquidGlass(r: _radius * 0.75, onTap: () => _doSearch(_searchCtrl.text), child: const Icon(Icons.search_rounded)),
+      ]),
+      const SizedBox(height: 16),
+      liquidGlass(pad: const EdgeInsets.all(20), onTap: _playWave, child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(Icons.auto_awesome, color: _th.accent), const SizedBox(width: 8), const Text("Моя волна", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))]), const SizedBox(height: 4), Text(_loggedIn ? "Поток Яндекс ID • ${_th.name}" : "Требуется вход в Яндекс", style: const TextStyle(color: Colors.white70, fontSize: 13))])),
+        CircleAvatar(radius: 26, backgroundColor: _th.accent, child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 32)),
+      ])),
+      if (_loading) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
+      const SizedBox(height: 16),
+      ..._searchRes.asMap().entries.map((e) => _trackTile(e.value, _searchRes, e.key)),
+    ]);
+  }
+
+  Widget _buildFavs() {
+    return ListView(children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text("Мне нравится", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), IconButton(icon: const Icon(Icons.sync_rounded), onPressed: _initSession)]),
+      const SizedBox(height: 12),
+      ..._favs.asMap().entries.map((e) => _trackTile(e.value, _favs, e.key, liked: true)),
+    ]);
+  }
+
+  Widget _buildSettings() {
+    const authUrl = 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d';
+    return ListView(children: [
+      const Text("Кастомизация Liquid Glass", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 14),
+      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("Цветовая тема интерфейса", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 10, children: kThemes.asMap().entries.map((e) {
+          final sel = e.key == _themeIdx;
+          return GestureDetector(
+            onTap: () { setState(() => _themeIdx = e.key); _saveUi(); },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: sel ? e.value.accent.withOpacity(0.28) : Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(14), border: Border.all(color: sel ? e.value.accent : Colors.white24, width: 1.5)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [CircleAvatar(radius: 7, backgroundColor: e.value.accent), const SizedBox(width: 8), Text(e.value.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))]),
+            ),
+          );
+        }).toList()),
+        const Divider(height: 24, color: Colors.white12),
+        Text("Размытие стекла (Blur): ${_blur.toInt()}"),
+cat << 'EOF' >> lib/main.dart
+        Slider(value: _blur, min: 0, max: 40, activeColor: _th.accent, onChanged: (v) { setState(() => _blur = v); _saveUi(); }),
+        Text("Плотность стекла: ${(_opacity * 100).toInt()}%"),
+        Slider(value: _opacity, min: 0.04, max: 0.30, activeColor: _th.accent, onChanged: (v) { setState(() => _opacity = v); _saveUi(); }),
+        Text("Скругление углов: ${_radius.toInt()}"),
+        Slider(value: _radius, min: 10, max: 34, activeColor: _th.accent, onChanged: (v) { setState(() => _radius = v); _saveUi(); }),
+        Text("Свечение граней (Блик): ${(_glare * 100).toInt()}%"),
+        Slider(value: _glare, min: 0.05, max: 0.70, activeColor: _th.accent, onChanged: (v) { setState(() => _glare = v); _saveUi(); }),
+      ])),
+      const SizedBox(height: 16),
+      liquidGlass(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_loggedIn ? "Аккаунт Яндекс ID: ${YandexApi.uid}" : "Авторизация Яндекс Музыки", style: TextStyle(fontWeight: FontWeight.w600, color: _loggedIn ? Colors.greenAccent : Colors.white)),
+        const SizedBox(height: 8),
+        ElevatedButton.icon(icon: const Icon(Icons.copy_rounded), label: const Text("Скопировать ссылку входа"), onPressed: () { Clipboard.setData(const ClipboardData(text: authUrl)); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ссылка скопирована!'))); }),
+        TextField(controller: _tokenCtrl, decoration: const InputDecoration(hintText: "Токен y0_...")),
+        const SizedBox(height: 8),
+        ElevatedButton(onPressed: () => _saveToken(_tokenCtrl.text), child: const Text("Войти и синхронизировать")),
+      ])),
+    ]);
+  }
+
+  Widget _buildDock() {
+    final alignX = _tab == 0 ? -1.0 : (_tab == 1 ? 0.0 : 1.0);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_current != null)
+        liquidGlass(r: _radius * 0.85, pad: const EdgeInsets.all(8), onTap: _openFullPlayer, child: Row(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(_current!.thumb, width: 44, height: 44, fit: BoxFit.cover)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            Text(_current!.artist, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          ])),
+          IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _th.accent), onPressed: () => _toggleFav(_current!)),
+          StreamBuilder<PlaybackState>(stream: _audioHandler.playbackState, builder: (_, snap) {
+            final playing = snap.data?.playing ?? false;
+            return IconButton(icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 30), onPressed: playing ? _audioHandler.pause : _audioHandler.play);
+          }),
+        ])),
+      const SizedBox(height: 8),
+      liquidGlass(
+        r: 30, pad: const EdgeInsets.all(5),
+        child: SizedBox(
+          height: 54,
+          child: Stack(children: [
+            AnimatedAlign(
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutBack,
+              alignment: Alignment(alignX, 0),
+              child: FractionallySizedBox(
+                widthFactor: 0.333,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(25),
+                    gradient: LinearGradient(colors: [_th.accent.withOpacity(0.35), Colors.white.withOpacity(0.18)]),
+                    border: Border.all(color: Colors.white.withOpacity(_glare + 0.15), width: 1.2),
+                  ),
+                ),
+              ),
+            ),
+            Row(children: [
+              _navBtn(Icons.home_rounded, "Меню", 0),
+              _navBtn(Icons.favorite_rounded, "Любимое", 1),
+              _navBtn(Icons.tune_rounded, "Настройки", 2),
+            ]),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _navBtn(IconData ico, String lbl, int idx) {
+    final act = _tab == idx;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _tab = idx),
+        child: AnimatedScale(
+          scale: act ? 1.08 : 0.95,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutBack,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(ico, color: act ? _th.accent : Colors.white70, size: 22),
+            Text(lbl, style: TextStyle(fontSize: 10, fontWeight: act ? FontWeight.bold : FontWeight.normal, color: act ? _th.accent : Colors.white70)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
