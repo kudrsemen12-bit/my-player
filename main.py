@@ -10,14 +10,13 @@ def main(page: ft.Page):
 
     music_dir = "/storage/emulated/0/Music"
     audio = fta.Audio(autoplay=False, volume=1.0)
-    page.overlay.append(audio)
+    page.services.append(audio)
 
     track_title = ft.Text("Выберите трек", size=18, weight=ft.FontWeight.BOLD)
     tracks_view = ft.ListView(expand=True, spacing=8)
 
     def play_song(path, name):
         audio.src = path
-        audio.update()
         audio.play()
         track_title.value = f"Играет: {name}"
         page.update()
@@ -25,7 +24,7 @@ def main(page: ft.Page):
     def check_root(e):
         res = subprocess.run(["su", "-c", "id"], capture_output=True, text=True)
         status = "Root доступен!" if "uid=0" in res.stdout else "Нет доступа"
-        page.open(ft.SnackBar(ft.Text(status)))
+        page.show_dialog(ft.SnackBar(ft.Text(status)))
 
     if os.path.exists(music_dir):
         for f in sorted(os.listdir(music_dir)):
@@ -50,4 +49,4 @@ def main(page: ft.Page):
 
     page.add(track_title, controls, ft.Divider(), tracks_view)
 
-ft.app(main)
+ft.run(main)
