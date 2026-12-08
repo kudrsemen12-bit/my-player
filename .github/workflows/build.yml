@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Flutter APK
 on: [push]
 
 jobs:
@@ -6,9 +6,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -16,12 +13,33 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - name: Install Flet
-        run: pip install "flet[all]"
+      - name: Create Android platform files
+        run: flutter create --platforms=android --org com.liquidglass .
+      - name: Configure AndroidManifest for HyperIsland & Audio
+        run: |
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = """<uses-permission android:name="android.permission.INTERNET"/>
+          <uses-permission android:name="android.permission.WAKE_LOCK"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+          <application"""
+          s = s.replace("<application", perms)
+          s = s.replace("android:name=\".MainActivity\"", "android:name=\"com.ryanheise.audioservice.AudioServiceActivity\"")
+          svc = """<service android:name="com.ryanheise.audioservice.AudioService" android:foregroundServiceType="mediaPlayback" android:exported="true">
+              <intent-filter>
+                  <action android:name="android.media.browse.MediaBrowserService" />
+              </intent-filter>
+          </service>
+          </application>"""
+          s = s.replace("</application>", svc)
+          open(p, "w").write(s)
+          '
       - name: Build APK
-        run: flet build apk --yes
+        run: flutter build apk --release --target-platform android-arm64
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: my-player-apk
-          path: build/apk/*.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
