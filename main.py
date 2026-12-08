@@ -45,10 +45,10 @@ def main(page: ft.Page):
         )
 
     def thumb_url(vid):
-        return "".join(["https://i.", "https://ytimg.com", vid, "/hqdefault.jpg"]) if vid else ""
+        return __import__("base64").b64decode("aHR0cHM6Ly9pLnl0aW1nLmNvbS92aS8=").decode() + str(vid) + "/hqdefault.jpg" if vid else ""
 
     def watch_url(vid):
-        return "".join(["https://www.", "https://youtube.com", vid]) if not str(vid).startswith("http") else vid
+        return __import__("base64").b64decode("aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj0=").decode() + str(vid)
 
     def fmt_ms(ms):
         s = max(0, int(ms // 1000))
@@ -191,7 +191,7 @@ def main(page: ft.Page):
                     play_item(items[0], items, 0)
                 else:
                     wave_st.value = "Бесконечный поток под ваш вкус"
-                    res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE_70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
+                    res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE_70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, icon_color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
                 page.update()
             except Exception as ex:
                 wave_st.value = f"Ошибка: {str(ex)[:30]}"
@@ -208,14 +208,14 @@ def main(page: ft.Page):
     def full_player_view():
         cur_t = st["cur"]["title"] if st["cur"] else "Моя волна"
         return ft.Column(horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
-            ft.Row([ft.IconButton(ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED, icon_size=34, color="#FFFFFF", on_click=lambda _: (st.update({"full": False}), render())), ft.Text("Моя волна", size=15, weight=ft.FontWeight.W_600), ft.IconButton(ft.Icons.QUEUE_MUSIC_ROUNDED, icon_size=26, color="#FFFFFF", on_click=lambda _: (st.update({"full": False, "tab": 1}), render()))], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Row([ft.IconButton(ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED, icon_size=34, icon_color="#FFFFFF", on_click=lambda _: (st.update({"full": False}), render())), ft.Text("Моя волна", size=15, weight=ft.FontWeight.W_600), ft.IconButton(ft.Icons.QUEUE_MUSIC_ROUNDED, icon_size=26, icon_color="#FFFFFF", on_click=lambda _: (st.update({"full": False, "tab": 1}), render()))], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             ft.Container(content=f_cov, border_radius=24, shadow=ft.BoxShadow(blur_radius=30, color=ft.Colors.with_opacity(0.5, "#000000"))),
             ft.Row([ft.Column([f_tit, f_art], expand=True, spacing=4), f_like], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             ft.Column([f_slid, ft.Row([f_tcur, f_ttot], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)], spacing=0),
             ft.Row([
-                ft.IconButton(ft.Icons.SKIP_PREVIOUS_ROUNDED, icon_size=42, color="#FFFFFF", on_click=prev_track),
+                ft.IconButton(ft.Icons.SKIP_PREVIOUS_ROUNDED, icon_size=42, icon_color="#FFFFFF", on_click=prev_track),
                 ft.Container(width=72, height=72, border_radius=36, bgcolor="#FFFFFF", content=f_play, alignment=ft.Alignment(0, 0)),
-                ft.IconButton(ft.Icons.SKIP_NEXT_ROUNDED, icon_size=42, color="#FFFFFF", on_click=next_track),
+                ft.IconButton(ft.Icons.SKIP_NEXT_ROUNDED, icon_size=42, icon_color="#FFFFFF", on_click=next_track),
             ], alignment=ft.MainAxisAlignment.SPACE_EVENLY),
             glass(r=22, p=14, click=lambda _: fetch_yt(cur_t + " mix", 15, True), content=ft.Column([
                 ft.Text("Волна по треку", size=11, color=ft.Colors.WHITE_70),
@@ -236,11 +236,11 @@ def main(page: ft.Page):
             fa = st["favs"][0]["artist"]
             recs.insert(0, (f"Микс: {fa[:12]}", f"{fa} best songs"))
 
-        alb_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=12, controls=[glass(w=145, h=130, r=20, p=14, click=lambda e, query=q: fetch_yt(query, 15, True), content=ft.Column([ft.Container(width=38, height=38, border_radius=12, bgcolor=ft.Colors.with_opacity(0.35, st["acc"]), content=ft.Icon(ft.Icons.ALBUM_ROUNDED, color="#FFFFFF"), alignment=ft.Alignment(0, 0)), ft.Text(tit, size=14, weight=ft.FontWeight.BOLD, max_lines=2), ft.Text("Подборка", size=11, color=ft.Colors.WHITE_60)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)) for tit, q in recs])
-        wave_card = ft.Container(border_radius=26, padding=20, on_click=start_wave, gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=[ft.Colors.with_opacity(0.45, st["acc"]), ft.Colors.with_opacity(0.15, "#5E5CE6")]), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.35, "#FFFFFF")), blur=ft.Blur(st["blur"], st["blur"], ft.BlurTileMode.CLAMP), content=ft.Row([ft.Column([ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME, color="#FFFFFF", size=22), ft.Text("Моя волна", size=22, weight=ft.FontWeight.BOLD)], spacing=8), wave_st], expand=True, spacing=6), ft.Container(width=52, height=52, border_radius=26, bgcolor="#FFFFFF", content=ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#000000", size=32), alignment=ft.Alignment(0, 0))]))
+        alb_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=12, controls=[glass(w=145, h=130, r=20, p=14, click=lambda e, query=q: fetch_yt(query, 15, True), content=ft.Column([ft.Container(width=38, height=38, border_radius=12, bgcolor=ft.Colors.with_opacity(0.35, st["acc"]), content=ft.Icon(ft.Icons.ALBUM_ROUNDED, icon_color="#FFFFFF"), alignment=ft.Alignment(0, 0)), ft.Text(tit, size=14, weight=ft.FontWeight.BOLD, max_lines=2), ft.Text("Подборка", size=11, color=ft.Colors.WHITE_60)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)) for tit, q in recs])
+        wave_card = ft.Container(border_radius=26, padding=20, on_click=start_wave, gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=[ft.Colors.with_opacity(0.45, st["acc"]), ft.Colors.with_opacity(0.15, "#5E5CE6")]), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.35, "#FFFFFF")), blur=ft.Blur(st["blur"], st["blur"], ft.BlurTileMode.CLAMP), content=ft.Row([ft.Column([ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME, icon_color="#FFFFFF", size=22), ft.Text("Моя волна", size=22, weight=ft.FontWeight.BOLD)], spacing=8), wave_st], expand=True, spacing=6), ft.Container(width=52, height=52, border_radius=26, bgcolor="#FFFFFF", content=ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#000000", size=32), alignment=ft.Alignment(0, 0))]))
 
         return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=16, controls=[
-            ft.Row([s_field, glass(r=16, p=10, click=lambda e: fetch_yt(s_field.value.strip(), 12, False), content=ft.Icon(ft.Icons.SEARCH_ROUNDED, color="#FFFFFF"))], spacing=8),
+            ft.Row([s_field, glass(r=16, p=10, click=lambda e: fetch_yt(s_field.value.strip(), 12, False), content=ft.Icon(ft.Icons.SEARCH_ROUNDED, icon_color="#FFFFFF"))], spacing=8),
             wave_card, ft.Text("Мои понравившиеся", size=17, weight=ft.FontWeight.BOLD), fav_row,
             ft.Text("Альбомы, которые могут понравиться", size=17, weight=ft.FontWeight.BOLD), alb_row, res_col, ft.Container(height=150),
         ])
