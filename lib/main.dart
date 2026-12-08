@@ -84,7 +84,7 @@ class YandexApi {
   }
 
   static Future<void> toggleLike(YTrack t, bool add) async {
-    if (uid.isNotEmpty) await http.post(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks/$act{add ? 'add-multiple' : 'remove'}'), headers: _h, body: {'track-ids': '${t.id}:${t.albumId}'});
+    if (uid.isNotEmpty) await http.post(Uri.parse('https://api.music.yandex.net/users/$uid/likes/tracks/${add ? 'add-multiple' : 'remove'}'), headers: _h, body: {'track-ids': '${t.id}:${t.albumId}'});
   }
 
   static Future<List<YTrack>> search(String q) async {
