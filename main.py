@@ -3,6 +3,7 @@ import flet as ft
 import flet_audio as fta
 
 FAV_FILE = "/storage/emulated/0/yt_glass_favs.json"
+COOKIE_FILE = "/storage/emulated/0/yt_cookies.txt"
 
 def load_favs():
     if os.path.exists(FAV_FILE):
@@ -29,7 +30,7 @@ def main(page: ft.Page):
     page.services.append(audio)
 
     st = {
-        "tab": 0, "playing": False, "has_src": False, "dur": 1,
+        "tab": 0, "full": False, "playing": False, "has_src": False, "dur": 1, "pos": 0,
         "queue": [], "idx": -1, "cur": None, "favs": load_favs(),
         "blur": 18, "op": 0.12, "acc": "#FF2D55",
         "bg": ["#0B0F19", "#2A0E24", "#0D1B2A"],
@@ -44,10 +45,14 @@ def main(page: ft.Page):
         )
 
     def thumb_url(vid):
-        return "https://ytimg.com" + vid + "/hqdefault.jpg" if vid else ""
+        return "".join(["https://i.", "https://ytimg.com", vid, "/hqdefault.jpg"]) if vid else ""
 
     def watch_url(vid):
-        return "https://youtube.com" + vid
+        return "".join(["https://www.", "https://youtube.com", vid]) if not str(vid).startswith("http") else vid
+
+    def fmt_ms(ms):
+        s = max(0, int(ms // 1000))
+        return f"{s // 60}:{s % 60:02d}"
     m_cov = ft.Image(src="", width=44, height=44, border_radius=10, fit="cover", visible=False)
     m_tit = ft.Text("Ничего не играет", size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     m_sub = ft.Text("Запустите Мою волну или найдите трек", size=11, color=ft.Colors.WHITE_70, max_lines=1)
@@ -55,11 +60,22 @@ def main(page: ft.Page):
     m_like = ft.IconButton(ft.Icons.FAVORITE_BORDER_ROUNDED, icon_size=22, icon_color="#FFFFFF")
     m_prog = ft.ProgressBar(value=0, height=2, color=st["acc"], bgcolor=ft.Colors.WHITE_24)
 
+    f_cov = ft.Image(src="", width=290, height=290, border_radius=24, fit="cover")
+    f_tit = ft.Text("Выберите трек", size=22, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    f_art = ft.Text("YouTube Music", size=15, color=ft.Colors.WHITE_70, max_lines=1)
+    f_tcur = ft.Text("0:00", size=12, color=ft.Colors.WHITE_70)
+    f_ttot = ft.Text("0:00", size=12, color=ft.Colors.WHITE_70)
+    f_slid = ft.Slider(min=0, max=100, value=0, active_color="#FFFFFF", inactive_color=ft.Colors.WHITE_24, on_change_end=lambda e: audio.seek(int(e.control.value)) if st["has_src"] else None)
+    f_play = ft.IconButton(ft.Icons.PLAY_ARROW_ROUNDED, icon_size=42, icon_color="#000000")
+    f_like = ft.IconButton(ft.Icons.FAVORITE_BORDER_ROUNDED, icon_size=28, icon_color="#FFFFFF")
+
     def upd_like():
         c = st["cur"]
         liked = c and any(x["id"] == c["id"] for x in st["favs"])
-        m_like.icon = ft.Icons.FAVORITE_ROUNDED if liked else ft.Icons.FAVORITE_BORDER_ROUNDED
-        m_like.icon_color = st["acc"] if liked else "#FFFFFF"
+        ico = ft.Icons.FAVORITE_ROUNDED if liked else ft.Icons.FAVORITE_BORDER_ROUNDED
+        col = st["acc"] if liked else "#FFFFFF"
+        m_like.icon, m_like.icon_color = ico, col
+        f_like.icon, f_like.icon_color = ico, col
 
     def toggle_like(e):
         c = st["cur"]
@@ -74,6 +90,7 @@ def main(page: ft.Page):
         render()
 
     m_like.on_click = toggle_like
+    f_like.on_click = toggle_like
 
     def toggle_play(e):
         if not st["has_src"]:
@@ -83,42 +100,74 @@ def main(page: ft.Page):
             audio.pause()
             st["playing"] = False
             m_play.icon = ft.Icons.PLAY_ARROW_ROUNDED
+            f_play.icon = ft.Icons.PLAY_ARROW_ROUNDED
         else:
             audio.resume()
             st["playing"] = True
             m_play.icon = ft.Icons.PAUSE_ROUNDED
+            f_play.icon = ft.Icons.PAUSE_ROUNDED
         page.update()
 
     m_play.on_click = toggle_play
-    audio.on_position_changed = lambda e: (setattr(m_prog, "value", int(e.data) / st["dur"]), page.update()) if st["dur"] > 0 and int(e.data) <= st["dur"] else None
-    audio.on_duration_changed = lambda e: st.update({"dur": int(e.data)}) if int(e.data) > 0 else None
+    f_play.on_click = toggle_play
+    def on_pos(e):
+        p = int(e.data)
+        st["pos"] = p
+        if st["dur"] > 0 and p <= st["dur"]:
+            m_prog.value = p / st["dur"]
+            f_slid.value = p
+            f_tcur.value = fmt_ms(p)
+            page.update()
+
+    def on_dur(e):
+        d = int(e.data)
+        if d > 0:
+            st["dur"] = d
+            f_slid.max = d
+            f_ttot.value = fmt_ms(d)
+            page.update()
+
+    audio.on_position_changed = on_pos
+    audio.on_duration_changed = on_dur
 
     def play_item(item, q=None, idx=0):
         if q is not None:
             st["queue"], st["idx"] = q, idx
         st["cur"] = item
-        m_tit.value = item["title"]
-        m_sub.value = "Загрузка потока..."
+        m_tit.value, f_tit.value = item["title"], item["title"]
+        m_sub.value, f_art.value = "Загрузка потока...", item["artist"]
         if item.get("thumb"):
-            m_cov.src = item["thumb"]
+            m_cov.src, f_cov.src = item["thumb"], item["thumb"]
             m_cov.visible = True
         upd_like()
         page.update()
 
         def work():
             try:
-                with yt_dlp.YoutubeDL({"format": "bestaudio/best", "quiet": True, "noplaylist": True}) as ydl:
+                opts = {"format": "bestaudio[ext=m4a]/bestaudio/best", "quiet": True, "noplaylist": True, "extractor_args": {"youtube": {"player_client": ["android", "ios"]}}}
+                if os.path.exists(COOKIE_FILE):
+                    opts["cookiefile"] = COOKIE_FILE
+                with yt_dlp.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(item["url"], download=False)
                 audio.src = info["url"]
                 audio.play()
                 st["has_src"], st["playing"] = True, True
                 m_play.icon = ft.Icons.PAUSE_ROUNDED
+                f_play.icon = ft.Icons.PAUSE_ROUNDED
                 m_sub.value = item["artist"]
             except Exception as ex:
-                m_sub.value = f"Ошибка: {str(ex)[:28]}"
+                m_sub.value = f"Ошибка: {str(ex)[:32]}"
             page.update()
 
         threading.Thread(target=work, daemon=True).start()
+
+    def next_track(e=None):
+        if st["queue"] and st["idx"] + 1 < len(st["queue"]):
+            play_item(st["queue"][st["idx"] + 1], st["queue"], st["idx"] + 1)
+
+    def prev_track(e=None):
+        if st["queue"] and st["idx"] - 1 >= 0:
+            play_item(st["queue"][st["idx"] - 1], st["queue"], st["idx"] - 1)
 
     res_col = ft.Column(spacing=8)
     wave_st = ft.Text("Бесконечный поток под ваш вкус", size=13, color=ft.Colors.WHITE_70)
@@ -131,7 +180,10 @@ def main(page: ft.Page):
 
         def work():
             try:
-                with yt_dlp.YoutubeDL({"extract_flat": True, "quiet": True}) as ydl:
+                opts = {"extract_flat": True, "quiet": True}
+                if os.path.exists(COOKIE_FILE):
+                    opts["cookiefile"] = COOKIE_FILE
+                with yt_dlp.YoutubeDL(opts) as ydl:
                     res = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
                 items = [{"id": en["id"], "title": en.get("title", "Трек"), "artist": en.get("uploader", "YouTube"), "thumb": thumb_url(en["id"]), "url": watch_url(en["id"])} for en in res.get("entries", []) if en.get("id")]
                 if auto and items:
@@ -142,7 +194,7 @@ def main(page: ft.Page):
                     res_col.controls = [glass(r=16, p=10, click=lambda e, x=it, q=items, idx=i: play_item(x, q, idx), content=ft.Row([ft.Image(src=it["thumb"], width=46, height=46, border_radius=10, fit="cover"), ft.Column([ft.Text(it["title"], size=14, weight=ft.FontWeight.W_600, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS), ft.Text(it["artist"], size=12, color=ft.Colors.WHITE_70, max_lines=1)], expand=True, spacing=2), ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#FFFFFF")], spacing=10)) for i, it in enumerate(items)]
                 page.update()
             except Exception as ex:
-                wave_st.value = f"Ошибка: {str(ex)[:28]}"
+                wave_st.value = f"Ошибка: {str(ex)[:30]}"
                 page.update()
 
         threading.Thread(target=work, daemon=True).start()
@@ -152,6 +204,24 @@ def main(page: ft.Page):
         fetch_yt(seed, 15, True)
     s_field = ft.TextField(hint_text="Поиск треков и альбомов...", border_radius=16, border_color=ft.Colors.with_opacity(0.25, "#FFFFFF"), bgcolor=ft.Colors.with_opacity(0.08, "#FFFFFF"), text_size=14, expand=True, on_submit=lambda e: fetch_yt(s_field.value.strip(), 12, False))
     body = ft.Container(expand=True)
+
+    def full_player_view():
+        cur_t = st["cur"]["title"] if st["cur"] else "Моя волна"
+        return ft.Column(horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
+            ft.Row([ft.IconButton(ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED, icon_size=34, color="#FFFFFF", on_click=lambda _: (st.update({"full": False}), render())), ft.Text("Моя волна", size=15, weight=ft.FontWeight.W_600), ft.IconButton(ft.Icons.QUEUE_MUSIC_ROUNDED, icon_size=26, color="#FFFFFF", on_click=lambda _: (st.update({"full": False, "tab": 1}), render()))], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Container(content=f_cov, border_radius=24, shadow=ft.BoxShadow(blur_radius=30, color=ft.Colors.with_opacity(0.5, "#000000"))),
+            ft.Row([ft.Column([f_tit, f_art], expand=True, spacing=4), f_like], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Column([f_slid, ft.Row([f_tcur, f_ttot], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)], spacing=0),
+            ft.Row([
+                ft.IconButton(ft.Icons.SKIP_PREVIOUS_ROUNDED, icon_size=42, color="#FFFFFF", on_click=prev_track),
+                ft.Container(width=72, height=72, border_radius=36, bgcolor="#FFFFFF", content=f_play, alignment=ft.Alignment(0, 0)),
+                ft.IconButton(ft.Icons.SKIP_NEXT_ROUNDED, icon_size=42, color="#FFFFFF", on_click=next_track),
+            ], alignment=ft.MainAxisAlignment.SPACE_EVENLY),
+            glass(r=22, p=14, click=lambda _: fetch_yt(cur_t + " mix", 15, True), content=ft.Column([
+                ft.Text("Волна по треку", size=11, color=ft.Colors.WHITE_70),
+                ft.Row([ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, size=18), ft.Text(cur_t, size=14, weight=ft.FontWeight.BOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, expand=True)]),
+            ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2)),
+        ])
 
     def home_view():
         fav_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=10)
@@ -167,7 +237,6 @@ def main(page: ft.Page):
             recs.insert(0, (f"Микс: {fa[:12]}", f"{fa} best songs"))
 
         alb_row = ft.Row(scroll=ft.ScrollMode.AUTO, spacing=12, controls=[glass(w=145, h=130, r=20, p=14, click=lambda e, query=q: fetch_yt(query, 15, True), content=ft.Column([ft.Container(width=38, height=38, border_radius=12, bgcolor=ft.Colors.with_opacity(0.35, st["acc"]), content=ft.Icon(ft.Icons.ALBUM_ROUNDED, color="#FFFFFF"), alignment=ft.Alignment(0, 0)), ft.Text(tit, size=14, weight=ft.FontWeight.BOLD, max_lines=2), ft.Text("Подборка", size=11, color=ft.Colors.WHITE_60)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)) for tit, q in recs])
-
         wave_card = ft.Container(border_radius=26, padding=20, on_click=start_wave, gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=[ft.Colors.with_opacity(0.45, st["acc"]), ft.Colors.with_opacity(0.15, "#5E5CE6")]), border=ft.Border.all(1.2, ft.Colors.with_opacity(0.35, "#FFFFFF")), blur=ft.Blur(st["blur"], st["blur"], ft.BlurTileMode.CLAMP), content=ft.Row([ft.Column([ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME, color="#FFFFFF", size=22), ft.Text("Моя волна", size=22, weight=ft.FontWeight.BOLD)], spacing=8), wave_st], expand=True, spacing=6), ft.Container(width=52, height=52, border_radius=26, bgcolor="#FFFFFF", content=ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color="#000000", size=32), alignment=ft.Alignment(0, 0))]))
 
         return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=16, controls=[
@@ -191,6 +260,16 @@ def main(page: ft.Page):
             upd_like()
             render()
 
+        ck_field = ft.TextField(hint_text="Вставьте cookies.txt от YouTube Music...", multiline=True, min_lines=2, max_lines=4, text_size=12, border_radius=12)
+        ck_stat = ft.Text("Аккаунт подключен" if os.path.exists(COOKIE_FILE) else "Аккаунт не привязан", size=12, color="#30D158" if os.path.exists(COOKIE_FILE) else ft.Colors.WHITE_70)
+
+        def save_ck(e):
+            if ck_field.value.strip():
+                with open(COOKIE_FILE, "w", encoding="utf-8") as f:
+                    f.write(ck_field.value.strip())
+                ck_stat.value, ck_stat.color = "Аккаунт YouTube Music сохранен!", "#30D158"
+                page.update()
+
         res = subprocess.run(["su", "-c", "id"], capture_output=True, text=True)
         r_ok = "uid=0" in res.stdout
         th_row = ft.Row([
@@ -201,7 +280,8 @@ def main(page: ft.Page):
         ], spacing=16)
 
         return ft.Column(scroll=ft.ScrollMode.AUTO, spacing=16, controls=[
-            ft.Text("Настройки интерфейса", size=22, weight=ft.FontWeight.BOLD),
+            ft.Text("Настройки", size=22, weight=ft.FontWeight.BOLD),
+            glass(r=22, p=18, content=ft.Column([ft.Text("Аккаунт YouTube Music", size=15, weight=ft.FontWeight.W_600), ck_stat, ck_field, ft.Button("Сохранить Cookies", on_click=save_ck)], spacing=8)),
             glass(r=22, p=18, content=ft.Column([
                 ft.Text("Акцент Liquid Glass", size=15, weight=ft.FontWeight.W_600), th_row, ft.Divider(color=ft.Colors.WHITE_12),
                 ft.Text(f"Размытие стекла (Blur): {st['blur']}", size=14),
@@ -216,19 +296,22 @@ def main(page: ft.Page):
     def build_dock():
         def nav(ico, lbl, idx):
             act = st["tab"] == idx
-            c = st["acc"] if act else ft.Colors.WHITE_70
+            c = st["acc"] if act else ft.Colors.WHITE70
+cat << 'EOF' >> main.py
             return ft.Container(expand=True, padding=ft.Padding(0, 6, 0, 6), border_radius=18, bgcolor=ft.Colors.with_opacity(0.16, st["acc"]) if act else None, on_click=lambda _: (st.update({"tab": idx}), render()), content=ft.Column([ft.Icon(ico, color=c, size=24), ft.Text(lbl, size=11, color=c, weight=ft.FontWeight.W_600 if act else ft.FontWeight.NORMAL)], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2))
 
-        m_bar = glass(r=20, p=8, content=ft.Column([ft.Row([m_cov, ft.Column([m_tit, m_sub], expand=True, spacing=2), m_like, m_play], spacing=8), m_prog], spacing=4))
+        m_bar = glass(r=20, p=8, click=lambda _: (st.update({"full": True}), render()), content=ft.Column([ft.Row([m_cov, ft.Column([m_tit, m_sub], expand=True, spacing=2), m_like, m_play], spacing=8), m_prog], spacing=4))
         dock = glass(r=26, p=6, content=ft.Row([nav(ft.Icons.HOME_ROUNDED, "Меню", 0), nav(ft.Icons.FAVORITE_ROUNDED, "Любимое", 1), nav(ft.Icons.TUNE_ROUNDED, "Настройки", 2)], spacing=6))
         return ft.Column([m_bar, dock], spacing=8)
-
     bg_box = ft.Container(expand=True, gradient=ft.LinearGradient(begin=ft.Alignment(-1, -1), end=ft.Alignment(1, 1), colors=st["bg"]))
 
     def render():
         bg_box.gradient.colors = st["bg"]
-        body.content = home_view() if st["tab"] == 0 else (favs_view() if st["tab"] == 1 else settings_view())
-        bg_box.content = ft.SafeArea(expand=True, content=ft.Container(padding=ft.Padding(16, 10, 16, 10), expand=True, content=ft.Stack([body, ft.Container(content=build_dock(), bottom=0, left=0, right=0)])))
+        if st["full"]:
+            bg_box.content = ft.SafeArea(expand=True, content=ft.Container(padding=ft.Padding(20, 10, 20, 20), expand=True, content=full_player_view()))
+        else:
+            body.content = home_view() if st["tab"] == 0 else (favs_view() if st["tab"] == 1 else settings_view())
+            bg_box.content = ft.SafeArea(expand=True, content=ft.Container(padding=ft.Padding(16, 10, 16, 10), expand=True, content=ft.Stack([body, ft.Container(content=build_dock(), bottom=0, left=0, right=0)])))
         page.update()
 
     page.add(bg_box)
