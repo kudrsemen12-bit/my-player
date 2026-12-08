@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build APK
 on: [push]
 
 jobs:
@@ -16,13 +16,14 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
       - name: Install Flet
-        run: pip install flet flet-audio
+        run: pip install "flet[all]"
       - name: Build APK
-        run: flet build apk --permissions android.permission.READ_MEDIA_AUDIO android.permission.READ_EXTERNAL_STORAGE android.permission.FOREGROUND_SERVICE
+        run: flet build apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: my-player-apk
           path: build/apk/*.apk
-

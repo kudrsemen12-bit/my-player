@@ -1,0 +1,16 @@
+[project]
+name = "my-player"
+version = "0.1.0"
+description = "13 Ultra Root Player"
+requires-python = ">=3.10"
+dependencies = [
+    "flet",
+    "flet-audio",
+]
+
+[tool.flet.android]
+permissions = [
+    "android.permission.READ_MEDIA_AUDIO",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.FOREGROUND_SERVICE",
+]
