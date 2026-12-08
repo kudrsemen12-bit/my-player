@@ -227,9 +227,8 @@ class _MainScreenState extends State<MainScreen> with SingleTickerProviderStateM
       _themeIdx = p.getInt('th') ?? 0; _blur = p.getDouble('blur') ?? 18;
       _opacity = p.getDouble('op') ?? 0.13; _radius = p.getDouble('rad') ?? 24;
       _glare = p.getDouble('glare') ?? 0.35; _autoWave = p.getBool('auto') ?? false;
-      _hq = p.getBool('hq') ?? true; _highHz = p.getBool('hz') ?? true; YandexApi.highQuality = _hq;
+      _hq = p.getBool('hq') ?? true; YandexApi.highQuality = _hq;
     });
-    _applyHz();
     final savedToken = p.getString('ym_token') ?? '';
     if (savedToken.isNotEmpty) {
       _tokenCtrl.text = savedToken;
