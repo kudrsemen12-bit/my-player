@@ -590,7 +590,6 @@ class _MainScreenState extends State<MainScreen> {
                 ]),
                 StreamBuilder<Duration>(
                   stream: p.positionStream,
-cat << 'EOF' >> lib/main.dart
                   builder: (_, snap) {
                     final pos = snap.data ?? Duration.zero;
                     final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
