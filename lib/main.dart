@@ -1208,7 +1208,8 @@ class _SearchSheetState extends State<SearchSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.85, padding: const EdgeInsets.all(16),
+      height: MediaQuery.of(context).size.height * 0.85,
+      padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(color: Color(0xFF121217), borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       child: Column(children: [
         TextField(
@@ -1219,84 +1220,8 @@ class _SearchSheetState extends State<SearchSheet> {
         const SizedBox(height: 12),
         Expanded(child: ListView.builder(itemCount: _res.length, itemBuilder: (_, i) => ListTile(
           leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(_res[i].cover, width: 44, height: 44, fit: BoxFit.cover)),
-          title: Text(_res[i].title, maxLines: 1), subtitle: Text(_res[i].artist, maxLines: 1),
-          onTap: () { Navigator.pop(context); widget.onPlay(_res[i]); },
-        ))),
-      ]),
-    );
-  }
-}
-                              },
-                            ),
-                            const SizedBox(height: 10),
-                            StreamBuilder<PlaybackState>(
-                              stream: audioHandler.playbackState,
-                              builder: (_, snap) {
-                                final playing = snap.data?.playing ?? false;
-                                return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                                  IconButton(icon: const Icon(Icons.fast_rewind_rounded, size: 42), onPressed: () => audioHandler.skipToPrevious()),
-                                  GestureDetector(
-                                    onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
-                                    child: Container(width: 72, height: 72, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 42)),
-                                  ),
-                                  IconButton(icon: const Icon(Icons.fast_forward_rounded, size: 42), onPressed: () => audioHandler.skipToNext()),
-                                ]);
-                              },
-                            ),
-                            if (!s.hideVolumeBar)
-                              Row(children: [
-                                const Icon(Icons.volume_mute_rounded, size: 18, color: Colors.white54),
-                                Expanded(child: Slider(value: _vol, activeColor: Colors.white, inactiveColor: Colors.white24, onChanged: (v) { setState(() => _vol = v); audioHandler.player.setVolume(v); })),
-                                const Icon(Icons.volume_up_rounded, size: 18, color: Colors.white54),
-                              ]),
-                            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                              IconButton(icon: const Icon(Icons.queue_music_rounded, size: 26, color: Colors.white), onPressed: () => _openQueueSheet(t)),
-                              GestureDetector(
-                                onTap: () => widget.onStartWave(t),
-                                child: LiquidGlass3D(borderRadius: 20, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Row(children: [Icon(Icons.auto_awesome, color: widget.accent, size: 16), const SizedBox(width: 6), const Text('Моя волна', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))])),
-                              ),
-                              IconButton(icon: Icon(Icons.chat_bubble_outline_rounded, size: 24, color: _showLyrics ? widget.accent : Colors.white), onPressed: () => setState(() => _showLyrics = !_showLyrics)),
-                            ]),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-class SearchSheet extends StatefulWidget {
-  final String token;
-  final Function(YTrack) onPlay;
-  const SearchSheet({super.key, required this.token, required this.onPlay});
-  @override
-  State<SearchSheet> createState() => _SearchSheetState();
-}
-
-class _SearchSheetState extends State<SearchSheet> {
-  List<YTrack> _res = [];
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.85, padding: const EdgeInsets.all(16),
-      decoration: const BoxDecoration(color: Color(0xFF121217), borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      child: Column(children: [
-        TextField(
-          autofocus: true,
-          decoration: InputDecoration(hintText: 'Поиск треков и артистов...', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white10, border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none)),
-          onSubmitted: (q) async { final r = await YandexApi.search(q); if (mounted) setState(() => _res = r); },
-        ),
-        const SizedBox(height: 12),
-        Expanded(child: ListView.builder(itemCount: _res.length, itemBuilder: (_, i) => ListTile(
-          leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(_res[i].cover, width: 44, height: 44, fit: BoxFit.cover)),
-          title: Text(_res[i].title, maxLines: 1), subtitle: Text(_res[i].artist, maxLines: 1),
+          title: Text(_res[i].title, maxLines: 1),
+          subtitle: Text(_res[i].artist, maxLines: 1),
           onTap: () { Navigator.pop(context); widget.onPlay(_res[i]); },
         ))),
       ]),
