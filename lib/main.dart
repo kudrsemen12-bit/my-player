@@ -137,11 +137,11 @@ class _ConvxShellState extends State<ConvxShell> {
     _initData();
     audioHandler.mediaItem.listen((item) {
       if (item == null || !mounted) return;
-      final t = audioHandler.currentTrack;
+      final t = (audioHandler.queueList.isNotEmpty && audioHandler.curIdx < audioHandler.queueList.length ? audioHandler.queueList[audioHandler.curIdx] : null);
       if (t != null) {
         _nowTrack.value = t;
         _addToHistory(t);
-        if (_dynamicTheme) _extractCoverColor(t.coverUrl);
+        if (_dynamicTheme) _extractCoverColor(t.cover);
       }
     });
   }
@@ -172,13 +172,12 @@ class _ConvxShellState extends State<ConvxShell> {
     _blurLyrics = p.getBool('blur_lyrics') ?? true;
     _hqAudio = p.getBool('hq_audio') ?? true;
     if (_token.isNotEmpty) {
-      final info = await YandexApi.fetchAccountInfo(_token);
-      if (info['uid']!.isNotEmpty) { _uid = info['uid']!; _login = info['login']!; }
+      await YandexApi.initAccount(_token); _uid = YandexApi.uid; _login = YandexApi.login;
       final res = await Future.wait([
-        YandexApi.fetchLikedTracks(_token, _uid),
-        YandexApi.fetchChart(_token),
-        YandexApi.fetchLikedArtists(_token, _uid),
-        YandexApi.fetchPlaylists(_token, _uid),
+        YandexApi.getAllLikes(),
+        YandexApi.getTopChart(),
+        YandexApi.getFavArtists(),
+        YandexApi.fetchPlaylists(),
       ]);
       _liked = res[0] as List<YTrack>;
       _chart = res[1] as List<YTrack>;
@@ -191,11 +190,11 @@ class _ConvxShellState extends State<ConvxShell> {
   Future<void> _playList(List<YTrack> list, int idx) async {
     if (list.isEmpty) return;
     _nowTrack.value = list[idx];
-    await audioHandler.playQueue(list, idx, _token, hq: _hqAudio);
+    await audioHandler.playTrack(list[idx], newQueue: list, index: idx);
   }
 
   Future<void> _startWave([String station = 'user:onyourwave']) async {
-    final tracks = await YandexApi.fetchRotorTracks(_token, station: station);
+    final tracks = await YandexApi.getWave(station: station);
     if (tracks.isNotEmpty) _playList(tracks, 0);
   }
 
@@ -212,7 +211,7 @@ class _ConvxShellState extends State<ConvxShell> {
           onStartWave: (t) => _startWave('track:${t.id}'),
           onToggleLike: (t) async {
             final isL = _liked.any((e) => e.id == t.id);
-            await YandexApi.toggleLike(_token, _uid, t.id, !isL);
+            await YandexApi.toggleLike(t, !isL);
             setState(() => isL ? _liked.removeWhere((e) => e.id == t.id) : _liked.insert(0, t));
           },
         ),
@@ -253,7 +252,7 @@ class _ConvxShellState extends State<ConvxShell> {
                               borderRadius: 24, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               child: Row(
                                 children: [
-                                  ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.coverUrl, width: 42, height: 42, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 42, height: 42, color: Colors.white12))),
+                                  ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.cover, width: 42, height: 42, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 42, height: 42, color: Colors.white12))),
                                   const SizedBox(width: 10),
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
@@ -383,8 +382,8 @@ class _ConvxShellState extends State<ConvxShell> {
             scrollDirection: Axis.horizontal,
             children: [
               _playlistCard('Liked Music', 'Auto playlist · ${_liked.length} tracks', '', Icons.thumb_up_rounded, [const Color(0xFFB36BFF), const Color(0xFFFF6BA8)], () => _playList(_liked, 0)),
-              ..._playlists.map((pl) => _playlistCard(pl.title, '${pl.trackCount} tracks', pl.coverUrl, Icons.queue_music_rounded, [const Color(0xFF6B8CFF), const Color(0xFF42E695)], () async {
-                final tr = await YandexApi.fetchPlaylistTracks(_token, pl.ownerUid, pl.kind);
+              ..._playlists.map((pl) => _playlistCard(pl.title, '${pl.trackCount} tracks', pl.cover, Icons.queue_music_rounded, [const Color(0xFF6B8CFF), const Color(0xFF42E695)], () async {
+                final tr = await YandexApi.fetchPlaylistTracks(pl.ownerUid, pl.kind);
                 if (tr.isNotEmpty) _playList(tr, 0);
               })),
             ],
@@ -405,7 +404,7 @@ class _ConvxShellState extends State<ConvxShell> {
                 child: Container(
                   width: 125, margin: const EdgeInsets.only(right: 12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(a.coverUrl, width: 125, height: 125, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 125, height: 125, color: Colors.white12))),
+                    ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(a.cover, width: 125, height: 125, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 125, height: 125, color: Colors.white12))),
                     const SizedBox(height: 6),
                     Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                   ]),
@@ -476,7 +475,7 @@ class _ConvxShellState extends State<ConvxShell> {
         const SizedBox(height: 10),
         ..._liked.take(25).toList().asMap().entries.map((e) => ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(e.value.coverUrl, width: 46, height: 46, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 46, height: 46, color: Colors.white12))),
+          leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(e.value.cover, width: 46, height: 46, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 46, height: 46, color: Colors.white12))),
           title: Text(e.value.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(e.value.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12)),
           trailing: Icon(Icons.favorite, color: _accent, size: 20),
@@ -498,7 +497,7 @@ class _ConvxShellState extends State<ConvxShell> {
             if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)));
             final t = items[i - 1];
             return ListTile(
-              leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(t.coverUrl, width: 44, height: 44, fit: BoxFit.cover)),
+              leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(t.cover, width: 44, height: 44, fit: BoxFit.cover)),
               title: Text(t.title, maxLines: 1), subtitle: Text(t.artist, maxLines: 1, style: const TextStyle(color: Colors.white54)),
               onTap: () { Navigator.pop(context); _playList(items, i - 1); },
             );
@@ -530,7 +529,7 @@ class _ConvxShellState extends State<ConvxShell> {
         ]),
         sec('ACCOUNT', [
           row(Icons.account_circle_rounded, const Color(0xFF34C759), 'Account · $_login', () async {
-            final res = await Navigator.push<Map<String, String>>(context, MaterialPageRoute(builder: (_) => const YandexBrowserLoginPage()));
+            final res = await Navigator.push<Map<String, String>>(context, MaterialPageRoute(builder: (_) => const YandexBrowserLoginPage(authUrl: 'https://yandex.ru')));
             if (res != null) { final p = await SharedPreferences.getInstance(); await p.setString('ym_token', res['token']!); _initData(); }
           }),
           row(Icons.group_rounded, const Color(0xFF5E5CE6), 'Listen Together', () {}),
@@ -568,7 +567,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   Future<void> _loadLyrics(YTrack t) async {
     if (_loadedTrackId == t.id) return;
     _loadedTrackId = t.id;
-    final l = await YandexApi.fetchLyrics(widget.token, t.id);
+    final l = await YandexApi.getLyrics(t.id);
     if (mounted) setState(() => _lyrics = l);
   }
 
@@ -610,7 +609,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                       ? const Center(child: Text('Текст недоступен', style: TextStyle(color: Colors.white54)))
                                       : ListView.builder(itemCount: _lyrics.length, itemBuilder: (_, i) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_lyrics[i].text, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: i == 0 ? Colors.white : Colors.white38)))),
                                 )
-                              : ClipRRect(key: ValueKey('cov_${t.id}'), borderRadius: BorderRadius.circular(28), child: Image.network(t.coverUrl, width: 290, height: 290, fit: BoxFit.cover)),
+                              : ClipRRect(key: ValueKey('cov_${t.id}'), borderRadius: BorderRadius.circular(28), child: Image.network(t.cover, width: 290, height: 290, fit: BoxFit.cover)),
                         ),
                       ),
                     ),
@@ -649,7 +648,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                         ]);
                       },
                     ),
-cat << 'EOF' >> ~/my_player/lib/main.dart
                     const SizedBox(height: 16),
                     GestureDetector(
                       onTap: () => widget.onStartWave(t),
@@ -693,11 +691,11 @@ class _SearchSheetState extends State<SearchSheet> {
         TextField(
           autofocus: true,
           decoration: InputDecoration(hintText: 'Поиск треков и артистов...', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white10, border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none)),
-          onSubmitted: (q) async { final r = await YandexApi.searchTracks(widget.token, q); if (mounted) setState(() => _res = r); },
+          onSubmitted: (q) async { final r = await YandexApi.search(q); if (mounted) setState(() => _res = r); },
         ),
         const SizedBox(height: 12),
         Expanded(child: ListView.builder(itemCount: _res.length, itemBuilder: (_, i) => ListTile(
-          leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(_res[i].coverUrl, width: 44, height: 44, fit: BoxFit.cover)),
+          leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(_res[i].cover, width: 44, height: 44, fit: BoxFit.cover)),
           title: Text(_res[i].title, maxLines: 1), subtitle: Text(_res[i].artist, maxLines: 1),
           onTap: () { Navigator.pop(context); widget.onPlay(_res[i]); },
         ))),

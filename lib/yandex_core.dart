@@ -39,9 +39,9 @@ class YPlaylist {
   final String kind;
   final String ownerUid;
   final String title;
-  final String coverUrl;
+  final String cover;
   final int trackCount;
-  YPlaylist({required this.kind, required this.ownerUid, required this.title, required this.coverUrl, required this.trackCount});
+  YPlaylist({required this.kind, required this.ownerUid, required this.title, required this.cover, required this.trackCount});
 }
 
 class LyricLine {
