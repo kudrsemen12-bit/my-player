@@ -172,7 +172,7 @@ class _ConvxShellState extends State<ConvxShell> {
     _blurLyrics = p.getBool('blur_lyrics') ?? true;
     _hqAudio = p.getBool('hq_audio') ?? true;
     if (_token.isNotEmpty) {
-      await YandexApi.initAccount(_token); _uid = YandexApi.uid; _login = YandexApi.login;
+      await YandexApi.initAccount(_token); _uid = YandexApi.uid; _login = 'Яндекс Музыка';
       final res = await Future.wait([
         YandexApi.getAllLikes(),
         YandexApi.getTopChart(),

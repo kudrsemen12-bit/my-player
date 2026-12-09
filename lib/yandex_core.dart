@@ -9,6 +9,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class YTrack {
+  String get cover => thumb;
   final String id, albumId, title, artist, thumb;
   final int durationMs;
   YTrack({required this.id, required this.albumId, required this.title, required this.artist, required this.thumb, this.durationMs = 0});
@@ -144,6 +145,23 @@ class YandexApi {
     if (uid.isEmpty) return [];
     final res = await http.get(_u('/users/$uid/likes/artists'), headers: _h);
     return res.statusCode == 200 ? ((jsonDecode(utf8.decode(res.bodyBytes))['result'] as List?) ?? []).map((e) => YArtist.fromJson(e)).toList() : [];
+  }
+
+  
+  static Future<List<YPlaylist>> fetchPlaylists() async {
+    if (uid.isEmpty) return [];
+    final data = await _get('/users/$uid/playlists/list');
+    final list = (data?['result'] as List?) ?? [];
+    return list.map((p) {
+      String cov = '';
+      if (p['cover'] != null && p['cover']['uri'] != null) cov = 'https://${p['cover']['uri'].toString().replaceAll('%%', '400x400')}';
+      return YPlaylist(kind: (p['kind'] ?? '').toString(), ownerUid: (p['owner']?['uid'] ?? uid).toString(), title: (p['title'] ?? 'Плейлист').toString(), cover: cov, trackCount: (p['trackCount'] ?? 0) as int);
+    }).toList();
+  }
+  static Future<List<YTrack>> fetchPlaylistTracks(String ownerUid, String kind) async {
+    final data = await _get('/users/$ownerUid/playlists/$kind');
+    final raw = (data?['result']?['tracks'] as List?) ?? [];
+    return raw.map((e) => YTrack.fromJson(e['track'] ?? e)).where((t) => t.id.isNotEmpty).toList();
   }
 
   static Future<List<YTrack>> getTopChart() async {
