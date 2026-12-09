@@ -156,7 +156,7 @@ class _ConvxGlassPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..shader = sh);
   }
   @override
-  bool shouldRepaint(covariant _ConvxGlassPainter old) => true;
+  bool shouldRepaint(covariant _ConvxGlassPainter old) => old.tint != tint || old.radius != radius;
 }
 
 class LiquidGlass3D extends StatelessWidget {
@@ -250,7 +250,7 @@ class WavySeekBar extends StatelessWidget {
     }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: (d) {
+      onPanUpdate: (d) {
         final box = context.findRenderObject() as RenderBox;
         onSeek((d.localPosition.dx / box.size.width).clamp(0.0, 1.0));
       },
@@ -406,7 +406,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
                           : GestureDetector(
                               key: ValueKey('mini_${t.id}'),
                               onTap: _openFullPlayer,
-                              onHorizontalDragEnd: (d) {
+                              onPanEnd: (d) {
                                 if ((d.primaryVelocity ?? 0) < -200) audioHandler.skipToNext();
                                 if ((d.primaryVelocity ?? 0) > 200) audioHandler.skipToPrevious();
                               },
@@ -416,10 +416,10 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
                                   color: Colors.transparent,
                                   child: LiquidGlass3D(
                                     enabled: s.glassMiniPlayer, borderRadius: 24,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                     child: Row(
                                       children: [
-                                        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.cover, width: 42, height: 42, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 42, height: 42, color: Colors.white12))),
+                                        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(t.cover, width: 34, height: 34, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 34, height: 34, color: Colors.white12))),
                                         const SizedBox(width: 10),
                                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                           Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
@@ -456,7 +456,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
   }
   Widget _buildBottomDock() {
     final s = ConvxSettings.instance;
-    final items = [(Icons.home_rounded, 'Home'), (Icons.library_music_rounded, 'Library'), (Icons.settings_rounded, 'Settings')];
+    final items = [(Icons.home_outlined, 'Home'), (Icons.library_music_outlined, 'Library'), (Icons.settings_outlined, 'Settings')];
     return Row(
       children: [
         Expanded(
@@ -495,7 +495,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
                           behavior: HitTestBehavior.opaque,
                           onTap: () { HapticFeedback.selectionClick(); setState(() => _tab = i); },
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            padding: const EdgeInsets.symmetric(vertical: 5),
                             child: Column(mainAxisSize: MainAxisSize.min, children: [
                               Icon(items[i].$1, size: 22, color: _tab == i ? Colors.white : Colors.white54),
                               const SizedBox(height: 2),
@@ -514,7 +514,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
         const SizedBox(width: 10),
         GestureDetector(
           onTap: () => showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (_) => SearchSheet(token: _token, onPlay: (t) => _playList([t], 0))),
-          child: LiquidGlass3D(enabled: s.glassNavBar, borderRadius: 34, padding: const EdgeInsets.all(15), child: const Icon(Icons.search_rounded, size: 24, color: Colors.white)),
+          child: LiquidGlass3D(enabled: s.glassNavBar, borderRadius: 34, padding: const EdgeInsets.all(12), child: const Icon(Icons.search_rounded, size: 24, color: Colors.white)),
         ),
       ],
     );
@@ -613,7 +613,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
             scrollDirection: Axis.horizontal,
             children: [
               _playlistCard('Liked Music', '${_liked.length} tracks', '', Icons.favorite_rounded, [const Color(0xFFB36BFF), const Color(0xFFFF6BA8)], () => _playList(_liked, 0)),
-              ..._playlists.map((pl) => _playlistCard(pl.title, '${pl.trackCount} tracks', pl.cover, Icons.queue_music_rounded, [const Color(0xFF6B8CFF), const Color(0xFF42E695)], () async {
+              ..._playlists.map((pl) => _playlistCard(pl.title, '${pl.trackCount} tracks', pl.cover, Icons.playlist_play_rounded, [const Color(0xFF6B8CFF), const Color(0xFF42E695)], () async {
                 final tr = await YandexApi.fetchPlaylistTracks(pl.ownerUid, pl.kind);
                 if (tr.isNotEmpty) _playList(tr, 0);
               })),
@@ -671,7 +671,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
       ('Liked', Icons.favorite_border_rounded, () => _showTrackList('Liked (${_liked.length})', _liked)),
       ('My top 50', Icons.trending_up_rounded, () => _showTrackList('My top 50', _chart)),
       ('History', Icons.history_rounded, () => _showTrackList('History', _history)),
-      ('Playlists', Icons.queue_music_rounded, () => _showTrackList('Liked (${_liked.length})', _liked)),
+      ('Playlists', Icons.playlist_play_rounded, () => _showTrackList('Liked (${_liked.length})', _liked)),
     ];
     return ListView(
       padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 16, 180),
@@ -830,7 +830,7 @@ class LiquidGlassSettingsPage extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: LiquidGlass3D(
                       borderRadius: 32, padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-                      child: const Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Icon(Icons.home_rounded), Icon(Icons.group_rounded), Icon(Icons.library_music_rounded), Icon(Icons.search_rounded)]),
+                      child: const Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Icon(Icons.home_outlined), Icon(Icons.group_rounded), Icon(Icons.library_music_outlined), Icon(Icons.search_rounded)]),
                     ),
                   ),
                 ),
@@ -1088,7 +1088,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                       if (s.autoScrollLyrics && activeIdx != _lastLyrIdx && _lyrCtrl.hasClients) {
                                         _lastLyrIdx = activeIdx;
                                         WidgetsBinding.instance.addPostFrameCallback((_) {
-                                          if (_lyrCtrl.hasClients) _lyrCtrl.animateTo((activeIdx * 54.0).clamp(0.0, _lyrCtrl.position.maxScrollExtent), duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+                                          if (_lyrCtrl.hasClients) _lyrCtrl.animateTo((activeIdx * 54.0).clamp(0.0, _lyrCtrl.position.maxScrollExtent), duration: const Duration(milliseconds: 520), curve: Curves.easeOutQuint);
                                         });
                                       }
                                     }
@@ -1103,8 +1103,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                               return GestureDetector(
                                                 onTap: hasTimedLyrics ? () => audioHandler.seek(Duration(milliseconds: _lyrics[i].timeMs)) : null,
                                                 child: Padding(
-                                                  padding: const EdgeInsets.symmetric(vertical: 8),
-                                                  child: (!act && s.appleLyricsBlur) ? ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 1.6, sigmaY: 1.6), child: txt) : txt,
+                                                  padding: const EdgeInsets.symmetric(vertical: 5),
+                                                  child: (!act && s.appleLyricsBlur) ? ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 2.6, sigmaY: 2.6), child: txt) : txt,
                                                 ),
                                               );
                                             },
@@ -1172,12 +1172,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                 const Icon(Icons.volume_up_rounded, size: 18, color: Colors.white54),
                               ]),
                             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                              IconButton(icon: const Icon(Icons.queue_music_rounded, size: 26, color: Colors.white), onPressed: () => _openQueueSheet(t)),
+                              IconButton(icon: const Icon(Icons.playlist_play_rounded, size: 26, color: Colors.white), onPressed: () => _openQueueSheet(t)),
                               GestureDetector(
                                 onTap: () => widget.onStartWave(t),
                                 child: LiquidGlass3D(borderRadius: 20, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Row(children: [Icon(Icons.auto_awesome, color: widget.accent, size: 16), const SizedBox(width: 6), const Text('Моя волна', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))])),
                               ),
-                              IconButton(icon: Icon(Icons.chat_bubble_outline_rounded, size: 24, color: _showLyrics ? widget.accent : Colors.white), onPressed: () => setState(() => _showLyrics = !_showLyrics)),
+                              IconButton(icon: Icon(Icons.lyrics_outlined, size: 24, color: _showLyrics ? widget.accent : Colors.white), onPressed: () => setState(() => _showLyrics = !_showLyrics)),
                             ]),
                           ],
                         ),

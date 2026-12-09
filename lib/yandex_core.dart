@@ -91,7 +91,14 @@ class YandexApi {
 
   static Future<List<LyricLine>> getLyrics(String trackId) async {
     try {
-      final signRes = await http.get(Uri.parse('https://' + 'api.music.yandex.net/tracks/$trackId/lyrics?format=LRC'), headers: _h);
+      final ts = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
+      final msg = utf8.encode('$trackId$ts');
+      final key = utf8.encode('p93jhgh689SBReK6ghtw62');
+      final sign = base64Encode(Hmac(sha256, key).convert(msg).bytes);
+      final signRes = await http.get(
+        Uri.parse('https://' + 'api.music.yandex.net/tracks/$trackId/lyrics?format=LRC&timeStamp=$ts&sign=${Uri.encodeComponent(sign)}'),
+        headers: _h,
+      );
       if (signRes.statusCode == 200) {
         final d = jsonDecode(utf8.decode(signRes.bodyBytes));
         final url = d['result']?['downloadUrl']?.toString() ?? '';
