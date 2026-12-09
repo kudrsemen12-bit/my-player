@@ -529,7 +529,7 @@ class _ConvxShellState extends State<ConvxShell> {
         ]),
         sec('ACCOUNT', [
           row(Icons.account_circle_rounded, const Color(0xFF34C759), 'Account · $_login', () async {
-            final res = await Navigator.push<Map<String, String>>(context, MaterialPageRoute(builder: (_) => const YandexBrowserLoginPage(authUrl: 'https://yandex.ru')));
+            final res = await Navigator.push<Map<String, String>>(context, MaterialPageRoute(builder: (_) => const YandexBrowserLoginPage(authUrl: 'https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d')));
             if (res != null) { final p = await SharedPreferences.getInstance(); await p.setString('ym_token', res['token']!); _initData(); }
           }),
           row(Icons.group_rounded, const Color(0xFF5E5CE6), 'Listen Together', () {}),
