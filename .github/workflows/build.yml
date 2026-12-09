@@ -1,5 +1,9 @@
-name: Build Flutter APK
-on: [push]
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -8,48 +12,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.27.0'
           channel: 'stable'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-      - name: Create Android platform files
-        run: flutter create --platforms=android --org com.liquidglass .
-      - name: Configure Manifest & Signing
+      - name: Prepare Android
         run: |
-          keytool -genkey -v -keystore android/app/release.jks -storepass 123456 -keypass 123456 -alias glasskey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=GlassMusic, OU=Dev, O=Glass, L=Vladivostok, S=Primorye, C=RU"
-          python3 -c '
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p).read()
-          perms = """<uses-permission android:name="android.permission.INTERNET"/>
-          <uses-permission android:name="android.permission.WAKE_LOCK"/>
-          <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-          <application"""
-          s = s.replace("<application", perms)
-          s = s.replace("android:label=\"my_player\"", "android:label=\"Glass Music\"")
-          s = s.replace("android:name=\".MainActivity\"", "android:name=\"com.ryanheise.audioservice.AudioServiceActivity\"")
-          svc = """<service android:name="com.ryanheise.audioservice.AudioService" android:foregroundServiceType="mediaPlayback" android:exported="true">
-              <intent-filter>
-                  <action android:name="android.media.browse.MediaBrowserService" />
-              </intent-filter>
-          </service>
-          </application>"""
-          s = s.replace("</application>", svc)
-          open(p, "w").write(s)
-
-          g = "android/app/build.gradle.kts"
-          if not __import__("os").path.exists(g): g = "android/app/build.gradle"
-          gs = open(g).read()
-          gs = gs.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.create(\"release\") { storeFile = file(\"release.jks\"); storePassword = \"123456\"; keyAlias = \"glasskey\"; keyPassword = \"123456\" }")
-          gs = gs.replace("signingConfig signingConfigs.debug", "signingConfigs { release { storeFile file(\"release.jks\"); storePassword \"123456\"; keyAlias \"glasskey\"; keyPassword \"123456\" } }; buildTypes { release { signingConfig signingConfigs.release } }")
-          open(g, "w").write(gs)
-          '
+          flutter create . --platforms=android
+          flutter pub get
+          printf '\nsubprojects { tasks.matching { it.name.contains("lintVital") }.configureEach { enabled = false } }\n' >> android/build.gradle
       - name: Build APK
-        echo "subprojects { tasks.matching { it.name.contains(\"lintVital\") }.configureEach { enabled = false } }" >> android/build.gradle || true
-        flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: my-player-apk
+          name: app-release
           path: build/app/outputs/flutter-apk/app-release.apk
