@@ -85,48 +85,70 @@ class YandexApi {
     return 'https://${xml['host']}/get-mp3/$sign/${xml['ts']}${xml['path']}';
   }
 
+  static final Set<String> _sessionPlayedIds = {};
+  static String waveMood = 'all';
+  static String waveDiversity = 'default';
+
   static Future<List<LyricLine>> getLyrics(String trackId) async {
     try {
-      final ts = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
-      final sign = base64Encode(Hmac(sha256, utf8.encode('p93jhgh689SBReK6ghtw62')).convert(utf8.encode('$trackId$ts')).bytes);
-      final res = await http.get(_u('/tracks/$trackId/lyrics', {'format': 'LRC', 'timeStamp': ts, 'sign': sign}), headers: _h);
-      if (res.statusCode == 200) {
-        final dlUrl = jsonDecode(utf8.decode(res.bodyBytes))['result']?['downloadUrl']?.toString();
-        if (dlUrl != null && dlUrl.isNotEmpty) {
-          final raw = utf8.decode((await http.get(Uri.parse(dlUrl))).bodyBytes);
-          final List<LyricLine> lines = [];
-          final reg = RegExp(r'\[(\d+):(\d+)\.(\d+)\](.*)');
-          for (final l in raw.split('\n')) {
-            final m = reg.firstMatch(l);
-            if (m != null) {
-              final text = m.group(4)!.trim();
-              if (text.isNotEmpty) lines.add(LyricLine(Duration(minutes: int.parse(m.group(1)!), seconds: int.parse(m.group(2)!), milliseconds: int.parse(m.group(3)!.padRight(3, '0').substring(0, 3))), text));
-            } else if (l.trim().isNotEmpty && !l.startsWith('[')) {
-              lines.add(LyricLine(Duration.zero, l.trim()));
+      final signRes = await http.get(Uri.parse('https://' + 'api.music.yandex.net/tracks/$trackId/lyrics?format=LRC'), headers: _h);
+      if (signRes.statusCode == 200) {
+        final d = jsonDecode(utf8.decode(signRes.bodyBytes));
+        final url = d['result']?['downloadUrl']?.toString() ?? '';
+        if (url.isNotEmpty) {
+          final txtRes = await http.get(Uri.parse(url));
+          if (txtRes.statusCode == 200) {
+            final raw = utf8.decode(txtRes.bodyBytes);
+            final lines = <LyricLine>[];
+            final reg = RegExp(r'\[(\d+):(\d+(?:\.\d+)?)\](.*)');
+            for (final line in raw.split('\n')) {
+              final m = reg.firstMatch(line.trim());
+              if (m != null) {
+                final min = int.parse(m.group(1)!);
+                final sec = double.parse(m.group(2)!);
+                final text = m.group(3)!.trim();
+                if (text.isNotEmpty) lines.add(LyricLine(Duration(milliseconds: ((min * 60 + sec) * 1000).toInt()), text));
+              } else if (line.trim().isNotEmpty && !line.trim().startsWith('[')) {
+                lines.add(LyricLine(Duration.zero, line.trim()));
+              }
             }
+            if (lines.isNotEmpty) return lines;
           }
-          if (lines.isNotEmpty) return lines;
         }
       }
-      final sup = await http.get(_u('/tracks/$trackId/supplement'), headers: _h);
-      if (sup.statusCode == 200) {
-        final txt = jsonDecode(utf8.decode(sup.bodyBytes))['result']?['lyrics']?['fullLyrics']?.toString() ?? '';
-        if (txt.isNotEmpty) return txt.split('\n').where((e) => e.trim().isNotEmpty).map((e) => LyricLine(Duration.zero, e.trim())).toList();
+      final supRes = await http.get(Uri.parse('https://' + 'api.music.yandex.net/tracks/$trackId/supplement'), headers: _h);
+      if (supRes.statusCode == 200) {
+        final d = jsonDecode(utf8.decode(supRes.bodyBytes));
+        final full = d['result']?['lyrics']?['fullLyrics']?.toString() ?? '';
+        if (full.isNotEmpty) {
+          return full.split('\n').where((l) => l.trim().isNotEmpty).map((l) => LyricLine(Duration.zero, l.trim())).toList();
+        }
       }
-      return [];
-    } catch (_) { return []; }
-  }
-  static Future<void> setWaveSettings({String? mood, String? diversity, String? language}) async {
-    final body = <String, dynamic>{};
-    if (mood != null && mood != 'all') body['moodEnergy'] = mood;
-    if (diversity != null && diversity != 'default') body['diversity'] = diversity;
-    if (language != null && language != 'any') body['language'] = language;
-    await http.post(_u('/rotor/station/user:onyourwave/settings2'), headers: {..._h, 'Content-Type': 'application/json'}, body: jsonEncode(body));
+    } catch (_) {}
+    return [];
   }
 
   static Future<List<YTrack>> getWave({String station = 'user:onyourwave', String? lastId}) async {
-    final res = await http.get(_u('/rotor/station/$station/tracks', lastId != null ? {'queue': lastId} : null), headers: _h);
-    return res.statusCode == 200 ? ((jsonDecode(utf8.decode(res.bodyBytes))['result']?['sequence'] as List?) ?? []).map((e) => YTrack.fromJson(e)).toList() : [];
+    try {
+      String st = station;
+      if (st == 'user:onyourwave') {
+        if (waveMood != 'all') st = 'mood:$waveMood';
+        else if (waveDiversity != 'default') st = 'setting:$waveDiversity';
+      }
+      final q = lastId != null ? '?settings2=true&queue=$lastId' : '?settings2=true';
+      final res = await http.get(Uri.parse('https://' + 'api.music.yandex.net/rotor/station/$st/tracks$q'), headers: _h);
+      if (res.statusCode == 200) {
+        final d = jsonDecode(utf8.decode(res.bodyBytes));
+        final seq = (d['result']?['sequence'] as List?) ?? [];
+        final list = seq.map((e) => YTrack.fromJson(e['track'] ?? e)).where((t) => t.id.isNotEmpty).toList();
+        final fresh = list.where((t) => !_sessionPlayedIds.contains(t.id)).toList();
+        final out = fresh.isNotEmpty ? fresh : list;
+        for (final t in out) { _sessionPlayedIds.add(t.id); }
+        if (_sessionPlayedIds.length > 200) _sessionPlayedIds.clear();
+        return out;
+      }
+    } catch (_) {}
+    return [];
   }
 
   static Future<List<YTrack>> getAllLikes() async {
