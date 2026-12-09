@@ -870,6 +870,8 @@ class FullPlayerScreen extends StatefulWidget {
 }
 
 class _FullPlayerScreenState extends State<FullPlayerScreen> {
+  final ScrollController _lyrCtrl = ScrollController();
+  int _lastLyrIdx = -1;
   bool _showLyrics = false;
   double _vol = 0.85;
   List<LyricLine> _lyrics = [];
@@ -952,10 +954,19 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                     for (int i = 0; i < _lyrics.length; i++) {
                                       if (posMs >= _lyrics[i].timeMs) activeIdx = i;
                                     }
+                                    if (s.autoScrollLyrics && activeIdx != _lastLyrIdx && _lyrCtrl.hasClients) {
+                                      _lastLyrIdx = activeIdx;
+                                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                                        if (_lyrCtrl.hasClients) {
+                                          _lyrCtrl.animateTo((activeIdx * 54.0).clamp(0.0, _lyrCtrl.position.maxScrollExtent), duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+                                        }
+                                      });
+                                    }
                                     return _lyrics.isEmpty
                                         ? const Center(child: Text('Текст недоступен для этого трека', style: TextStyle(color: Colors.white54)))
                                         : ListView.builder(
-                                            padding: const EdgeInsets.symmetric(vertical: 24),
+                                            controller: _lyrCtrl,
+                                            padding: const EdgeInsets.symmetric(vertical: 60),
                                             itemCount: _lyrics.length,
                                             itemBuilder: (_, i) {
                                               final act = i == activeIdx;
@@ -1003,7 +1014,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                 return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                                   IconButton(icon: const Icon(Icons.fast_rewind_rounded, size: 36), onPressed: () => audioHandler.skipToPrevious()),
                                   GestureDetector(
-cat << 'EOF' >> ~/my_player/lib/main.dart
                                     onTap: () => playing ? audioHandler.pause() : audioHandler.play(),
                                     child: Container(width: 66, height: 66, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 38)),
                                   ),
