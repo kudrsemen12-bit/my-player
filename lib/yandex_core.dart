@@ -146,11 +146,9 @@ class YandexApi {
     final res = await http.get(_u('/users/$uid/likes/artists'), headers: _h);
     return res.statusCode == 200 ? ((jsonDecode(utf8.decode(res.bodyBytes))['result'] as List?) ?? []).map((e) => YArtist.fromJson(e)).toList() : [];
   }
-
-  
   static Future<List<YPlaylist>> fetchPlaylists() async {
     if (uid.isEmpty) return [];
-    final res = await http.get(Uri.parse('https://yandex.net'), headers: {'Authorization': 'OAuth $token'});
+    final res = await http.get(Uri.parse('https://api.music.yandex.net/users/$uid/playlists/list'), headers: {'Authorization': 'OAuth $token'});
     if (res.statusCode != 200) return [];
     final data = jsonDecode(utf8.decode(res.bodyBytes));
     final list = (data?['result'] as List?) ?? [];
@@ -161,7 +159,7 @@ class YandexApi {
     }).toList();
   }
   static Future<List<YTrack>> fetchPlaylistTracks(String ownerUid, String kind) async {
-    final res = await http.get(Uri.parse('https://yandex.net'), headers: {'Authorization': 'OAuth $token'});
+    final res = await http.get(Uri.parse('https://api.music.yandex.net/users/$ownerUid/playlists/$kind'), headers: {'Authorization': 'OAuth $token'});
     if (res.statusCode != 200) return [];
     final data = jsonDecode(utf8.decode(res.bodyBytes));
     final raw = (data?['result']?['tracks'] as List?) ?? [];
