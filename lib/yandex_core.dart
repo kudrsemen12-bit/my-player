@@ -150,7 +150,9 @@ class YandexApi {
   
   static Future<List<YPlaylist>> fetchPlaylists() async {
     if (uid.isEmpty) return [];
-    final data = await _get('/users/$uid/playlists/list');
+    final res = await http.get(Uri.parse('https://yandex.net'), headers: {'Authorization': 'OAuth $token'});
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
     final list = (data?['result'] as List?) ?? [];
     return list.map((p) {
       String cov = '';
@@ -159,7 +161,9 @@ class YandexApi {
     }).toList();
   }
   static Future<List<YTrack>> fetchPlaylistTracks(String ownerUid, String kind) async {
-    final data = await _get('/users/$ownerUid/playlists/$kind');
+    final res = await http.get(Uri.parse('https://yandex.net'), headers: {'Authorization': 'OAuth $token'});
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
     final raw = (data?['result']?['tracks'] as List?) ?? [];
     return raw.map((e) => YTrack.fromJson(e['track'] ?? e)).where((t) => t.id.isNotEmpty).toList();
   }
@@ -207,7 +211,19 @@ class YandexAudioHandler extends BaseAudioHandler with SeekHandler {
   @override Future<void> play() => player.play();
   @override Future<void> pause() => player.pause();
   @override Future<void> seek(Duration pos) => player.seek(pos);
-  @override Future<void> skipToNext() async { if (curIdx + 1 < queueList.length) { curIdx++; await playTrack(queueList[curIdx]); } }
+  @override Future<void> skipToNext() async {
+    if (curIdx + 1 < queueList.length) {
+      curIdx++;
+      await playTrack(queueList[curIdx]);
+    } else if (queueList.isNotEmpty) {
+      final more = await YandexApi.getWave(lastId: queueList.last.id);
+      if (more.isNotEmpty) {
+        queueList.addAll(more);
+        curIdx++;
+        await playTrack(queueList[curIdx]);
+      }
+    }
+  }
   @override Future<void> skipToPrevious() async { if (curIdx - 1 >= 0) { curIdx--; await playTrack(queueList[curIdx]); } }
 }
 
