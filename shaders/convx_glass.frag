@@ -26,28 +26,28 @@ void main() {
   if (dist > 0.0) { fragColor = texture(uTexture, uv); return; }
 
   float edge = clamp(1.0 + dist / max(uRefractHeight, 1.0), 0.0, 1.0);
-  float lens = pow(edge, 2.2);
+  float lens = pow(edge, 2.4);
   vec2 dir = normalize(center + vec2(0.0001));
   vec2 refractOffset = dir * lens * (uRefractAmount / safeSize);
 
-  vec2 caShift = dir * pow(edge, 1.6) * (uChromatic * 14.0 / safeSize);
+  vec2 caShift = dir * pow(edge, 1.5) * (uChromatic * 16.0 / safeSize);
   float r = texture(uTexture, clamp(uv - refractOffset - caShift, 0.001, 0.999)).r;
   float g = texture(uTexture, clamp(uv - refractOffset, 0.001, 0.999)).g;
   float b = texture(uTexture, clamp(uv - refractOffset + caShift, 0.001, 0.999)).b;
   vec3 col = vec3(r, g, b);
 
-  float prismRim = smoothstep(-5.0, 0.0, dist) * uChromatic;
+  float prismRim = smoothstep(-6.0, 0.0, dist) * uChromatic;
   vec3 rainbow = vec3(
-    0.5 + 0.5 * sin(dir.x * 4.0),
-    0.5 + 0.5 * sin(dir.x * 4.0 + 2.1),
-    0.5 + 0.5 * sin(dir.x * 4.0 + 4.2)
-  ) * prismRim * 0.48;
+    0.5 + 0.5 * sin(dir.x * 4.5 + dir.y * 2.0),
+    0.5 + 0.5 * sin(dir.x * 4.5 + dir.y * 2.0 + 2.1),
+    0.5 + 0.5 * sin(dir.x * 4.5 + dir.y * 2.0 + 4.2)
+  ) * prismRim * 0.55;
 
-  float specTop = pow(max(0.0, -dir.y * 0.9 - dir.x * 0.3), 2.8) * edge * uGlare * 1.5;
-  float rim = smoothstep(-2.0, 0.0, dist) * (0.3 + uGlare * 0.8);
+  float specTop = pow(max(0.0, -dir.y * 0.92 - dir.x * 0.25), 2.6) * edge * uGlare * 1.65;
+  float rim = smoothstep(-2.2, 0.0, dist) * (0.35 + uGlare * 0.85);
 
   col = mix(col, uTint.rgb, uTint.a);
-  col -= vec3(lens * 0.06 * uDepth);
-  col += rainbow + vec3(specTop + rim * 0.55);
+  col -= vec3(lens * 0.05 * uDepth);
+  col += rainbow + vec3(specTop + rim * 0.62);
   fragColor = vec4(col, 1.0);
 }
