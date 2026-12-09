@@ -199,7 +199,6 @@ class _ConvxHomeState extends State<ConvxHome> {
     bool showLyrics = false;
     double? dragRatio;
     int lastIdx = -1;
-
     showModalBottomSheet(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (_) => StatefulBuilder(
@@ -289,10 +288,6 @@ class _ConvxHomeState extends State<ConvxHome> {
                             Positioned(left: (w * ratio - 11).clamp(0.0, w - 22), child: Container(width: 22, height: 22, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: [BoxShadow(color: _accent.withOpacity(0.8), blurRadius: 14)]))),
                           ])),
                         );
-cat << 'EOF' >> lib/main.dart
-                            Positioned(left: (w * ratio - 11).clamp(0.0, w - 22), child: Container(width: 22, height: 22, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: [BoxShadow(color: _accent.withOpacity(0.8), blurRadius: 14)]))),
-                          ])),
-                        );
                       }),
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(_fmtDur(Duration(milliseconds: (ratio * maxMs).toInt())), style: const TextStyle(fontSize: 12, color: Colors.white70)), Text(_fmtDur(tot), style: const TextStyle(fontSize: 12, color: Colors.white70))]),
                     ]);
@@ -318,7 +313,7 @@ cat << 'EOF' >> lib/main.dart
     );
   }
 
-  Widget _pill(String lbl, int val, int cur, ValueChanged<int> onTap) {
+Widget _pill(String lbl, int val, int cur, ValueChanged<int> onTap) {
     final sel = val == cur;
     return GestureDetector(onTap: () => onTap(val), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5), decoration: BoxDecoration(color: sel ? _accent : Colors.white12, borderRadius: BorderRadius.circular(14)), child: Text(lbl, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: sel ? Colors.black : Colors.white))));
   }
