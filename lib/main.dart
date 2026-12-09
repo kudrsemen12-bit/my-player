@@ -407,7 +407,7 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
           children: [
             IndexedStack(index: _tab, children: [_buildHome(), _buildLibrary(), _buildSettings()]),
             Positioned(
-              left: 14, right: 14, bottom: MediaQuery.of(context).padding.bottom + 10,
+              left: 28, right: 28, bottom: MediaQuery.of(context).padding.bottom + 10,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -479,61 +479,67 @@ class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateM
     return Row(
       children: [
         Expanded(
-          child: Listener(
-            onPointerDown: (_) => setState(() => _dockPressed = true),
-            onPointerUp: (_) => setState(() => _dockPressed = false),
-            onPointerCancel: (_) => setState(() => _dockPressed = false),
-            child: AnimatedScale(
-              scale: _dockPressed ? 1.08 : 1.0,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutBack,
-              child: LiquidGlass3D(
-                enabled: s.glassNavBar, borderRadius: 34, padding: const EdgeInsets.all(4),
-                boost: _dockPressed ? 1.45 : 1.0,
-                child: LayoutBuilder(builder: (_, c) {
-                  final w = c.maxWidth / 3;
-                  return Stack(
-                    children: [
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 300), curve: Curves.easeOutBack,
-                        left: _tab * w, top: 0, bottom: 0, width: w,
-                        child: AnimatedScale(
-                          scale: _dockPressed ? 1.14 : 1.0,
-                          duration: const Duration(milliseconds: 220),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(30),
-                              gradient: LinearGradient(colors: [Colors.white.withOpacity(s.pillOpacity), _accent.withOpacity(s.pillOpacity)]),
-                              border: Border.all(color: Colors.white.withOpacity(0.45), width: 1.2),
-                            ),
-                          ),
+          child: LiquidGlass3D(
+            enabled: s.glassNavBar, borderRadius: 32, padding: const EdgeInsets.all(4),
+            child: LayoutBuilder(builder: (_, c) {
+              final w = c.maxWidth / 3;
+              final pillLeft = (_dragPillX ?? (_tab * w)).clamp(0.0, c.maxWidth - w);
+              void movePill(double dx) {
+                final nextX = (dx - w / 2).clamp(0.0, c.maxWidth - w);
+                final nearest = (dx / w).floor().clamp(0, 2);
+                setState(() {
+                  _dockPressed = true;
+                  _dragPillX = nextX;
+                  if (_tab != nearest) { HapticFeedback.selectionClick(); _tab = nearest; }
+                });
+              }
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) { HapticFeedback.selectionClick(); movePill(d.localPosition.dx); },
+                onTapUp: (_) => setState(() { _dockPressed = false; _dragPillX = null; }),
+                onTapCancel: () => setState(() { _dockPressed = false; _dragPillX = null; }),
+                onHorizontalDragStart: (d) { HapticFeedback.selectionClick(); movePill(d.localPosition.dx); },
+                onHorizontalDragUpdate: (d) => movePill(d.localPosition.dx),
+                onHorizontalDragEnd: (_) => setState(() { _dockPressed = false; _dragPillX = null; }),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedPositioned(
+                      duration: _dragPillX != null ? Duration.zero : const Duration(milliseconds: 280),
+                      curve: Curves.easeOutBack,
+                      left: pillLeft, top: 0, bottom: 0, width: w,
+                      child: AnimatedScale(
+                        scale: _dockPressed ? 1.48 : 1.0,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOutBack,
+                        child: LiquidGlass3D(
+                          borderRadius: 28,
+                          boost: _dockPressed ? 2.25 : 1.35,
+                          tintOverride: Colors.white.withOpacity(_dockPressed ? 0.04 : s.pillOpacity),
+                          child: const SizedBox.expand(),
                         ),
                       ),
-                      Row(children: List.generate(3, (i) => Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () { HapticFeedback.selectionClick(); setState(() => _tab = i); },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(items[i].$1, size: 22, color: _tab == i ? Colors.white : Colors.white54),
-                              const SizedBox(height: 2),
-                              Text(items[i].$2, style: TextStyle(fontSize: 10, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500, color: _tab == i ? Colors.white : Colors.white54)),
-                            ]),
-                          ),
-                        ),
-                      ))),
-                    ],
-                  );
-                }),
-              ),
-            ),
+                    ),
+                    Row(children: List.generate(3, (i) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(items[i].$1, size: 20, color: _tab == i ? Colors.white : Colors.white54),
+                          const SizedBox(height: 2),
+                          Text(items[i].$2, style: TextStyle(fontSize: 9.5, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500, color: _tab == i ? Colors.white : Colors.white54)),
+                        ]),
+                      ),
+                    ))),
+                  ],
+                ),
+              );
+            }),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         GestureDetector(
           onTap: () => showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (_) => SearchSheet(token: _token, onPlay: (t) => _playList([t], 0))),
-          child: LiquidGlass3D(enabled: s.glassNavBar, borderRadius: 34, padding: const EdgeInsets.all(12), child: const Icon(Icons.search_rounded, size: 24, color: Colors.white)),
+          child: LiquidGlass3D(enabled: s.glassNavBar, borderRadius: 32, padding: const EdgeInsets.all(13), child: const Icon(Icons.search_rounded, size: 22, color: Colors.white)),
         ),
       ],
     );
