@@ -28,7 +28,7 @@ class ConvxSettings extends ChangeNotifier {
   int artworkShape = 0; // 0: Card, 1: Vinyl, 2: Clover
   int bgStyle = 2; // 0: Follow theme, 1: Gradient, 2: Blur
   int seekStyle = 1; // 0: Default, 1: Wavy, 2: Slim
-  double coverRadius = 24;
+  double coverRadius = 24, bgBlur = 55;
   bool showQualityBadge = true, miniWaveform = true, multiIconMini = false;
 
   // Lyrics & Audio
@@ -57,7 +57,7 @@ class ConvxSettings extends ChangeNotifier {
     artworkShape = p.getInt('pl_art') ?? 0;
     bgStyle = p.getInt('pl_bg') ?? 2;
     seekStyle = p.getInt('pl_seek') ?? 1;
-    coverRadius = p.getDouble('pl_rad') ?? 24;
+    coverRadius = p.getDouble('pl_rad') ?? 24; bgBlur = p.getDouble('pl_blur') ?? 55;
     glowingLyrics = p.getBool('ly_glow') ?? true;
     appleLyricsBlur = p.getBool('ly_blur') ?? true;
     autoScrollLyrics = p.getBool('ly_auto') ?? true;
@@ -83,7 +83,7 @@ class ConvxSettings extends ChangeNotifier {
     await p.setInt('pl_art', artworkShape);
     await p.setInt('pl_bg', bgStyle);
     await p.setInt('pl_seek', seekStyle);
-    await p.setDouble('pl_rad', coverRadius);
+    await p.setDouble('pl_rad', coverRadius); await p.setDouble('pl_blur', bgBlur);
     await p.setBool('ly_glow', glowingLyrics);
     await p.setBool('ly_blur', appleLyricsBlur);
     await p.setBool('ly_auto', autoScrollLyrics);
@@ -113,6 +113,25 @@ Future<void> main() async {
 
 class ConvxApp extends StatelessWidget {
   const ConvxApp({super.key});
+  Widget _buildCustomArtwork(YTrack t, ConvxSettings s) {
+    final img = Image.network(t.cover, width: 270, height: 270, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 270, height: 270, color: Colors.white12));
+    if (s.artworkShape == 2) {
+      return RotationTransition(
+        turns: _vinylCtrl,
+        child: Stack(alignment: Alignment.center, children: [
+          Container(width: 276, height: 276, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white24, width: 3), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24)])),
+          ClipOval(child: img),
+          Container(width: 58, height: 58, decoration: BoxDecoration(color: const Color(0xFF14161A), shape: BoxShape.circle, border: Border.all(color: Colors.white30, width: 3))),
+        ]),
+      );
+    }
+    final rad = s.artworkShape == 3 ? 76.0 : s.coverRadius;
+    return Container(
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(rad), boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 28, offset: Offset(0, 12))]),
+      child: ClipRRect(borderRadius: BorderRadius.circular(rad), child: img),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -869,7 +888,7 @@ class PlayerThemePage extends StatelessWidget {
               const Text('Artwork Shape', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 8),
               SegmentedButton<int>(
-                segments: const [ButtonSegment(value: 0, label: Text('Card')), ButtonSegment(value: 1, label: Text('Vinyl')), ButtonSegment(value: 2, label: Text('Clover'))],
+                segments: const [ButtonSegment(value: 0, label: Text('Full')), ButtonSegment(value: 1, label: Text('Card')), ButtonSegment(value: 2, label: Text('Vinyl')), ButtonSegment(value: 3, label: Text('Clover'))],
                 selected: {s.artworkShape}, onSelectionChanged: (v) => s.update(() => s.artworkShape = v.first),
               ),
               const SizedBox(height: 20),
@@ -889,6 +908,9 @@ class PlayerThemePage extends StatelessWidget {
               const SizedBox(height: 20),
               Text('Thumbnail Corner Radius: ${s.coverRadius.toInt()}dp'),
               Slider(value: s.coverRadius, min: 4, max: 44, onChanged: (v) => s.update(() => s.coverRadius = v)),
+              const SizedBox(height: 12),
+              Text('Background Blur: ${s.bgBlur.toInt()}'),
+              Slider(value: s.bgBlur, min: 10, max: 85, onChanged: (v) => s.update(() => s.bgBlur = v)),
             ],
           ),
         );
@@ -933,7 +955,9 @@ class FullPlayerScreen extends StatefulWidget {
   State<FullPlayerScreen> createState() => _FullPlayerScreenState();
 }
 
-class _FullPlayerScreenState extends State<FullPlayerScreen> {
+class _FullPlayerScreenState extends State<FullPlayerScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _vinylCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 14))..repeat();
+  @override void dispose() { _vinylCtrl.dispose(); _lyrCtrl.dispose(); super.dispose(); }
   final ScrollController _lyrCtrl = ScrollController();
   bool _showLyrics = false;
   double _vol = 0.85;
@@ -951,6 +975,25 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   String _fmt(int ms) {
     final s = (ms ~/ 1000).clamp(0, 35999);
     return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  void _openMoreMenu(YTrack t) {
+    showModalBottomSheet(
+      context: context, backgroundColor: const Color(0xFF141418),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (_) => ListView(
+        padding: const EdgeInsets.all(18), shrinkWrap: true,
+        children: [
+          Row(children: [
+            Expanded(child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.white12), icon: const Icon(Icons.sensors_rounded), label: const Text('Radio'), onPressed: () { Navigator.pop(context); widget.onStartWave(t); })),
+            const SizedBox(width: 8),
+            Expanded(child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.white12), icon: const Icon(Icons.favorite_border), label: const Text('Like'), onPressed: () { Navigator.pop(context); widget.onToggleLike(t); })),
+          ]),
+          ListTile(leading: const Icon(Icons.person_outline_rounded), title: Text('View artist · ${t.artist}'), onTap: () { Navigator.pop(context); widget.onStartWave(t); }),
+          ListTile(leading: const Icon(Icons.info_outline_rounded), title: const Text('Details · 320 kbps MP3'), onTap: () => Navigator.pop(context)),
+        ],
+      ),
+    );
   }
 
   void _openQueueSheet(YTrack current) {
@@ -1039,7 +1082,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
               body: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!_showLyrics && t.cover.isNotEmpty)
+                  if (!_showLyrics && s.artworkShape == 0 && t.cover.isNotEmpty)
                     Align(
                       alignment: Alignment.topCenter,
                       child: ShaderMask(
@@ -1047,11 +1090,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                         blendMode: BlendMode.dstIn,
                         child: Image.network(t.cover, width: double.infinity, height: MediaQuery.of(context).size.height * 0.56, fit: BoxFit.cover),
                       ),
-                    )
-                  else if (t.cover.isNotEmpty) ...[
+                    ),
+                  if ((_showLyrics || s.bgStyle == 2) && t.cover.isNotEmpty) ...[
                     Image.network(t.cover, fit: BoxFit.cover),
-                    BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 55, sigmaY: 55), child: Container(color: Colors.black.withOpacity(0.6))),
-                  ],
+                    BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: s.bgBlur, sigmaY: s.bgBlur), child: Container(color: Colors.black.withOpacity(0.55))),
+                  ] else if (s.bgStyle == 1)
+                    Container(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(Colors.black, widget.accent, 0.45)!, Colors.black]))),
                   SafeArea(
                     child: GestureDetector(
                       onVerticalDragEnd: (d) { if ((d.primaryVelocity ?? 0) > 350) Navigator.pop(context); },
@@ -1114,7 +1158,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                               )
                             else ...[
                               const Spacer(),
-                              Hero(tag: 'convx_mini_player', child: Material(color: Colors.transparent, child: const SizedBox(height: 10))),
+                              Hero(tag: 'convx_mini_player', child: Material(color: Colors.transparent, child: s.artworkShape == 0 ? const SizedBox(height: 10) : Center(child: _buildCustomArtwork(t, s)))),
+                              if (s.artworkShape != 0) const Spacer(),
                               Row(children: [
                                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
@@ -1122,7 +1167,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                   Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 15, fontWeight: FontWeight.w600)),
                                 ])),
                                 GestureDetector(
-                                  onTap: () => widget.onStartWave(t),
+                                  onTap: () => _openMoreMenu(t),
                                   child: LiquidGlass3D(borderRadius: 20, padding: const EdgeInsets.all(10), child: const Icon(Icons.more_horiz_rounded, size: 22)),
                                 ),
                                 const SizedBox(width: 8),
