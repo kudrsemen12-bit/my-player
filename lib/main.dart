@@ -637,6 +637,469 @@ class _MainScreenState extends State<MainScreen> {
                   builder: (_, snap) {
                     final pos = snap.data ?? Duration.zero;
                     final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
+                    final maxMs = tot.inMilliseconds > 0 ? tot.inMilliseconds.toDouble() : 1.0;
+                    final ratio = (dragRatio ?? (pos.inMilliseconds / maxMs)).clamp(0.0, 1.0);
+                    return Column(children: [
+                      if (_playerStyle == 1)
+                        SoundCloudWave(progress: ratio, activeColor: _accent, onSeek: (r) { setModal(() => dragRatio = r); p.seek(Duration(milliseconds: (r * maxMs).toInt())); Future.delayed(const Duration(milliseconds: 220), () { if (ctx.mounted) setModal(() => dragRatio = null); }); })
+                      else
+                        LiquidGlassSlider(progress: ratio, accent: _accent, onChanged: (r) => setModal(() => dragRatio = r), onChangeEnd: (r) { p.seek(Duration(milliseconds: (r * maxMs).toInt())); setModal(() => dragRatio = null); }),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        Text(_fmtDur(Duration(milliseconds: (ratio * maxMs).toInt())), style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                        Text(_fmtDur(tot), style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                      ]),
+                    ]);
+                  },
+                ),
+                StreamBuilder<PlaybackState>(
+                  stream: _audioHandler.playbackState,
+                  builder: (_, snap) {
+                    final playing = snap.data?.playing ?? false;
+                    return Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                      IconButton(icon: const Icon(Icons.skip_previous_rounded, size: 42), onPressed: _audioHandler.skipToPrevious),
+                      Container(
+                        decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: _accent.withOpacity(0.45), blurRadius: 22)]),
+                        child: CircleAvatar(radius: 36, backgroundColor: _accent, child: IconButton(icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 40), onPressed: playing ? _audioHandler.pause : _audioHandler.play)),
+                      ),
+                      IconButton(icon: const Icon(Icons.skip_next_rounded, size: 42), onPressed: _audioHandler.skipToNext),
+                    ]);
+                  },
+                ),
+                convxGlass(glow: true, onTap: () { Navigator.pop(ctx); _playWave('track:${_current!.id}'); }, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.auto_awesome, color: _accent), const SizedBox(width: 8), Flexible(child: Text("Волна по треку: ${_current!.title}", maxLines: 1, overflow: TextOverflow.ellipsis))])),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _styleChip(String lbl, int val, int cur, ValueChanged<int> onTap) {
+    final sel = val == cur;
+    return GestureDetector(
+      onTap: () => onTap(val),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: sel ? _accent : Colors.white12, borderRadius: BorderRadius.circular(12)),
+        child: Text(lbl, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: sel ? Colors.black : Colors.white)),
+      ),
+    );
+  }
+
+@override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, box) {
+      final w = box.maxWidth;
+      final p = progress.clamp(0.0, 1.0);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => onChanged((d.localPosition.dx / w).clamp(0.0, 1.0)),
+        onHorizontalDragEnd: (_) => onChangeEnd(p),
+        onTapDown: (d) => onChangeEnd((d.localPosition.dx / w).clamp(0.0, 1.0)),
+        child: SizedBox(
+          height: 36,
+          child: Stack(alignment: Alignment.centerLeft, children: [
+            Container(
+              height: 12,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: Colors.white.withOpacity(0.10),
+                border: Border.all(color: Colors.white.withOpacity(0.28), width: 1.2),
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 8, offset: const Offset(0, 3))],
+              ),
+            ),
+            Container(
+              width: (w * p).clamp(12.0, w),
+              height: 12,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withOpacity(0.75), accent, accent.withOpacity(0.7)]),
+                border: Border.all(color: Colors.white.withOpacity(0.55), width: 1),
+                boxShadow: [BoxShadow(color: accent.withOpacity(0.55), blurRadius: 12)],
+              ),
+            ),
+            Positioned(
+              left: (w * p - 12).clamp(0.0, w - 24),
+              child: Container(
+                width: 24, height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(center: const Alignment(-0.3, -0.3), colors: [Colors.white.withOpacity(0.95), accent.withOpacity(0.75), Colors.white.withOpacity(0.25)]),
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: [BoxShadow(color: accent.withOpacity(0.65), blurRadius: 14), BoxShadow(color: Colors.black.withOpacity(0.45), blurRadius: 6, offset: const Offset(0, 3))],
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+    });
+  }
+}
+
+class SoundCloudWave extends StatelessWidget {
+  final double progress;
+  final Color activeColor;
+  final ValueChanged<double> onSeek;
+  const SoundCloudWave({super.key, required this.progress, required this.activeColor, required this.onSeek});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, box) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => onSeek((d.localPosition.dx / box.maxWidth).clamp(0.0, 1.0)),
+        onTapDown: (d) => onSeek((d.localPosition.dx / box.maxWidth).clamp(0.0, 1.0)),
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(40, (i) {
+              final h = 12.0 + (math.sin(i * 0.7).abs() * 24) + (math.cos(i * 1.9).abs() * 14);
+              final passed = (i / 40.0) <= progress;
+              return Container(
+                width: 4.2, height: h,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  color: passed ? activeColor : Colors.white.withOpacity(0.24),
+                  boxShadow: passed ? [BoxShadow(color: activeColor.withOpacity(0.5), blurRadius: 6)] : null,
+                ),
+              );
+            }),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class GlassTheme {
+  final String name;
+  final Color accent;
+  final List<Color> bg;
+  const GlassTheme(this.name, this.accent, this.bg);
+}
+
+const kThemes = [
+  GlassTheme("Convx Авто", Color(0xFF64D2FF), [Color(0xFF06090F), Color(0xFF0E2238), Color(0xFF070C14)]),
+  GlassTheme("Яндекс Золото", Color(0xFFFFCC00), [Color(0xFF0A0A0E), Color(0xFF362505), Color(0xFF121622)]),
+  GlassTheme("iOS Океан", Color(0xFF0A84FF), [Color(0xFF040A14), Color(0xFF0B2C4F), Color(0xFF07182B)]),
+  GlassTheme("Неон Киберпанк", Color(0xFFFF2D55), [Color(0xFF0B0612), Color(0xFF3A0A2A), Color(0xFF130E2B)]),
+  GlassTheme("Изумруд", Color(0xFF30D158), [Color(0xFF05100A), Color(0xFF0D3622), Color(0xFF071C15)]),
+  GlassTheme("Аметист", Color(0xFFBF5AF2), [Color(0xFF0D0617), Color(0xFF2E1050), Color(0xFF130C26)]),
+];
+class LiquidGlassApp extends StatelessWidget {
+  const LiquidGlassApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(useMaterial3: true), home: const MainScreen());
+}
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> {
+  final _searchCtrl = TextEditingController();
+  final _favFilterCtrl = TextEditingController();
+  final _tokenCtrl = TextEditingController();
+  int _tab = 0, _themeIdx = 0, _playerStyle = 0;
+  double _blur = 14, _opacity = 0.08, _radius = 28, _glare = 0.55;
+  double _refractAmount = 24, _refractHeight = 22, _chromatic = 1.0, _depth3d = 1.0;
+  double _dockDragX = -1.0;
+  bool _dockDragging = false;
+  String _waveMood = 'all', _waveDiv = 'default', _waveLang = 'any', _favQuery = '';
+  bool _loading = false, _loggedIn = false, _autoWave = false, _hq = true, _autoScrollLyrics = true, _dynamicColor = true;
+  Color? _coverAccent;
+  List<YTrack> _favs = [], _searchRes = [], _topChart = [];
+  List<YArtist> _artists = [];
+  List<LyricLine> _lyrics = [];
+  YTrack? _current;
+
+  GlassTheme get _baseTh => kThemes[_themeIdx];
+  Color get _accent => (_dynamicColor && _coverAccent != null) ? _coverAccent! : _baseTh.accent;
+  List<Color> get _bg => (_dynamicColor && _coverAccent != null)
+      ? [Color.lerp(const Color(0xFF06070A), _coverAccent!, 0.14)!, Color.lerp(const Color(0xFF0D1017), _coverAccent!, 0.28)!, const Color(0xFF07080C)]
+      : _baseTh.bg;
+
+  @override
+  void initState() {
+    super.initState();
+    _initSession();
+    _audioHandler.mediaItem.listen((m) async {
+      if (m != null && mounted) {
+        final art = m.artUri.toString();
+        setState(() {
+          _current = YTrack(id: m.id, albumId: '', title: m.title, artist: m.artist ?? '', thumb: art, durationMs: m.duration?.inMilliseconds ?? 0);
+          _lyrics = [];
+        });
+        if (_dynamicColor) {
+          extractDominantColor(art).then((c) { if (c != null && mounted && _current?.id == m.id) setState(() => _coverAccent = c); });
+        }
+        final lyr = await YandexApi.getLyrics(m.id);
+        if (mounted && _current?.id == m.id) setState(() => _lyrics = lyr);
+      }
+    });
+  }
+
+  Future<void> _initSession() async {
+    final p = await SharedPreferences.getInstance();
+    setState(() {
+      _themeIdx = p.getInt('th') ?? 0; _playerStyle = p.getInt('pstyle') ?? 0;
+      _blur = p.getDouble('blur') ?? 14; _opacity = p.getDouble('op') ?? 0.08;
+      _radius = p.getDouble('rad') ?? 28; _glare = p.getDouble('glare') ?? 0.55;
+      _refractAmount = p.getDouble('ramt') ?? 24; _refractHeight = p.getDouble('rhgt') ?? 22;
+      _chromatic = p.getDouble('chr') ?? 1.0; _depth3d = p.getDouble('d3d') ?? 1.0;
+      _autoWave = p.getBool('auto') ?? false; _hq = p.getBool('hq') ?? true;
+      _autoScrollLyrics = p.getBool('aslyr') ?? true; _dynamicColor = p.getBool('dyn') ?? true;
+      YandexApi.highQuality = _hq;
+    });
+    final savedToken = p.getString('ym_token') ?? '';
+    if (savedToken.isNotEmpty) {
+      _tokenCtrl.text = savedToken;
+      if (await YandexApi.initAccount(savedToken)) {
+        setState(() { _loggedIn = true; _loading = true; });
+        final res = await Future.wait([YandexApi.getAllLikes(), YandexApi.getFavArtists(), YandexApi.getTopChart()]);
+        if (mounted) {
+          setState(() { _favs = res[0] as List<YTrack>; _artists = res[1] as List<YArtist>; _topChart = res[2] as List<YTrack>; _loading = false; });
+          if (_autoWave && _current == null) _playWave();
+        }
+      }
+    }
+  }
+
+  Future<void> _saveUi() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('th', _themeIdx); await p.setInt('pstyle', _playerStyle);
+    await p.setDouble('blur', _blur); await p.setDouble('op', _opacity);
+    await p.setDouble('rad', _radius); await p.setDouble('glare', _glare);
+    await p.setDouble('ramt', _refractAmount); await p.setDouble('rhgt', _refractHeight);
+    await p.setDouble('chr', _chromatic); await p.setDouble('d3d', _depth3d);
+    await p.setBool('auto', _autoWave); await p.setBool('hq', _hq);
+    await p.setBool('aslyr', _autoScrollLyrics); await p.setBool('dyn', _dynamicColor);
+    YandexApi.highQuality = _hq;
+  }
+
+  Future<void> _saveToken(String t) async {
+    setState(() => _loading = true);
+    if (await YandexApi.initAccount(t)) {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('ym_token', t.trim());
+      await _initSession();
+      setState(() => _tab = 0);
+    } else {
+      setState(() => _loading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Неверный токен Яндекс Музыки')));
+    }
+  }
+
+  Future<void> _toggleFav(YTrack t) async {
+    final exists = _favs.any((x) => x.id == t.id);
+    setState(() { if (exists) { _favs.removeWhere((x) => x.id == t.id); } else { _favs.insert(0, t); } });
+    await YandexApi.toggleLike(t, !exists);
+  }
+
+  Future<void> _playWave([String station = 'user:onyourwave']) async {
+    if (!_loggedIn) { setState(() => _tab = 2); return; }
+    setState(() => _loading = true);
+    if (station == 'user:onyourwave') await YandexApi.setWaveSettings(mood: _waveMood, diversity: _waveDiv, language: _waveLang);
+    final wave = await YandexApi.getWave(station: station, lastId: _current?.id);
+    setState(() { _searchRes = wave; _loading = false; });
+    if (wave.isNotEmpty) (_audioHandler as YandexAudioHandler).playTrack(wave[0], newQueue: wave, index: 0);
+  }
+
+  Future<void> _doSearch(String q) async {
+    if (!_loggedIn) { setState(() => _tab = 2); return; }
+    if (q.trim().isEmpty) return;
+    setState(() => _loading = true);
+    final res = await YandexApi.search(q);
+    setState(() { _searchRes = res; _loading = false; });
+  }
+
+  String _fmtDur(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  Widget convxGlass({required Widget child, double? r, EdgeInsets? pad, VoidCallback? onTap, bool glow = false, double? mult}) {
+    final rad = r ?? _radius;
+    final m = mult ?? 1.0;
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(rad),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withOpacity((0.40 * _depth3d).clamp(0.1, 0.85)), blurRadius: 22 * _depth3d, offset: Offset(0, 8 * _depth3d)),
+              if (glow) BoxShadow(color: _accent.withOpacity((0.25 * _depth3d).clamp(0.05, 0.6)), blurRadius: 26, spreadRadius: -2),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(rad),
+            child: LayoutBuilder(builder: (_, box) {
+              ui.ImageFilter filter = ui.ImageFilter.blur(sigmaX: _blur, sigmaY: _blur);
+              if (_convxProgram != null && ui.ImageFilter.isShaderFilterSupported && box.maxWidth.isFinite && box.maxHeight.isFinite) {
+                final sh = _convxProgram!.fragmentShader();
+                sh.setFloat(0, box.maxWidth);
+                sh.setFloat(1, box.maxHeight);
+                sh.setFloat(2, 0.0);
+                sh.setFloat(3, 0.0);
+                sh.setFloat(4, _refractAmount * m);
+                sh.setFloat(5, _refractHeight * m);
+                sh.setFloat(6, _chromatic * m);
+                sh.setFloat(7, _depth3d * m);
+                sh.setFloat(8, _glare);
+                sh.setFloat(9, rad);
+                sh.setFloat(10, _accent.r);
+                sh.setFloat(11, _accent.g);
+                sh.setFloat(12, _accent.b);
+                sh.setFloat(13, _opacity);
+                filter = ui.ImageFilter.compose(outer: ui.ImageFilter.shader(sh), inner: filter);
+              }
+              return BackdropFilter(
+                filter: filter,
+                child: Container(
+                  padding: pad ?? const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(rad),
+                    border: Border.all(color: Colors.white.withOpacity((_glare + 0.12).clamp(0.15, 0.90)), width: 1.3),
+                  ),
+                  child: child,
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+  void _openWaveSheet() {
+    showModalBottomSheet(
+      context: context, backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setM) => Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(gradient: LinearGradient(colors: _bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text("Настройка Моей волны", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            const Text("Настроение", style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Wrap(spacing: 8, children: {'all': 'Любое', 'active': 'Бодрое', 'fun': 'Веселое', 'calm': 'Спокойное', 'sad': 'Грустное'}.entries.map((e) => ChoiceChip(label: Text(e.value), selected: _waveMood == e.key, selectedColor: _accent.withOpacity(0.4), onSelected: (_) { setState(() => _waveMood = e.key); setM(() {}); })).toList()),
+            const SizedBox(height: 10),
+            const Text("Характер", style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Wrap(spacing: 8, children: {'default': 'По умолчанию', 'favorite': 'Любимое', 'discover': 'Незнакомое', 'popular': 'Популярное'}.entries.map((e) => ChoiceChip(label: Text(e.value), selected: _waveDiv == e.key, selectedColor: _accent.withOpacity(0.4), onSelected: (_) { setState(() => _waveDiv = e.key); setM(() {}); })).toList()),
+            const SizedBox(height: 10),
+            const Text("Язык", style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Wrap(spacing: 8, children: {'any': 'Любой', 'russian': 'Русский', 'not-russian': 'Иностранный', 'without-words': 'Без слов'}.entries.map((e) => ChoiceChip(label: Text(e.value), selected: _waveLang == e.key, selectedColor: _accent.withOpacity(0.4), onSelected: (_) { setState(() => _waveLang = e.key); setM(() {}); })).toList()),
+            const SizedBox(height: 14),
+            SizedBox(width: double.infinity, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _accent, foregroundColor: Colors.black), onPressed: () { Navigator.pop(ctx); _playWave(); }, child: const Text("Запустить с этим вайбом", style: TextStyle(fontWeight: FontWeight.bold)))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _openFullPlayer() {
+    if (_current == null) return;
+    final p = (_audioHandler as YandexAudioHandler).player;
+    final lyrCtrl = ScrollController();
+    bool showLyrics = false;
+    double? dragRatio;
+    int lastScrolledIdx = -1;
+
+    showModalBottomSheet(
+      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, setModal) => Container(
+          height: MediaQuery.of(context).size.height * 0.94,
+          decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: _bg), borderRadius: const BorderRadius.vertical(top: Radius.circular(36))),
+          child: Stack(children: [
+            Positioned.fill(child: Opacity(opacity: 0.25, child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(36)), child: Image.network(_current!.thumb, fit: BoxFit.cover)))),
+            Positioned.fill(child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 48, sigmaY: 48), child: Container(color: Colors.black.withOpacity(0.32)))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+              child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 32), onPressed: () => Navigator.pop(ctx)),
+                  Row(children: [
+                    _styleChip("Convx", 0, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
+                    const SizedBox(width: 6),
+                    _styleChip("Wave", 1, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
+                    const SizedBox(width: 6),
+                    _styleChip("3D", 2, _playerStyle, (v) { setState(() => _playerStyle = v); _saveUi(); setModal(() {}); }),
+                  ]),
+                  IconButton(icon: Icon(Icons.lyrics_rounded, color: showLyrics ? _accent : Colors.white), onPressed: () { lastScrolledIdx = -1; setModal(() => showLyrics = !showLyrics); }),
+                ]),
+                if (showLyrics)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: convxGlass(
+                        r: 28, pad: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        child: _lyrics.isEmpty
+                            ? const Center(child: Text("Текст для этого трека не найден", style: TextStyle(color: Colors.white70)))
+                            : StreamBuilder<Duration>(
+                                stream: p.positionStream,
+                                builder: (_, snap) {
+                                  final pos = snap.data ?? Duration.zero;
+                                  final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
+                                  final hasTimed = _lyrics.any((e) => e.time > Duration.zero);
+                                  int activeIdx = 0;
+                                  if (hasTimed) {
+                                    for (int i = 0; i < _lyrics.length; i++) { if (_lyrics[i].time <= pos) activeIdx = i; }
+                                  } else if (tot.inMilliseconds > 0) {
+                                    activeIdx = ((pos.inMilliseconds / tot.inMilliseconds) * _lyrics.length).floor().clamp(0, _lyrics.length - 1);
+                                  }
+                                  if (_autoScrollLyrics && activeIdx != lastScrolledIdx && lyrCtrl.hasClients) {
+                                    lastScrolledIdx = activeIdx;
+                                    final targetOffset = (activeIdx * 54.0 - 110.0).clamp(0.0, lyrCtrl.position.maxScrollExtent);
+                                    lyrCtrl.animateTo(targetOffset, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+                                  }
+                                  return ListView.builder(
+                                    controller: lyrCtrl, padding: const EdgeInsets.symmetric(vertical: 80), itemCount: _lyrics.length,
+                                    itemBuilder: (_, i) {
+                                      final act = i == activeIdx;
+                                      return GestureDetector(
+                                        onTap: () { if (_lyrics[i].time > Duration.zero) p.seek(_lyrics[i].time); },
+                                        child: Container(
+                                          height: 54, alignment: Alignment.centerLeft,
+                                          child: AnimatedDefaultTextStyle(
+                                            duration: const Duration(milliseconds: 220),
+                                            style: TextStyle(fontSize: act ? 21 : 16, fontWeight: act ? FontWeight.bold : FontWeight.w500, color: act ? Colors.white : Colors.white.withOpacity(0.35)),
+                                            child: Text(_lyrics[i].text, maxLines: 2, overflow: TextOverflow.ellipsis),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                  )
+                else
+                  Transform(
+                    alignment: Alignment.center,
+                    transform: _playerStyle == 2 ? (Matrix4.identity()..setEntry(3, 2, 0.001)..rotateX(-0.07)..rotateY(0.07)) : Matrix4.identity(),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(_radius + 4),
+                        boxShadow: [BoxShadow(color: _accent.withOpacity(0.42), blurRadius: 40, spreadRadius: -4, offset: const Offset(0, 14)), BoxShadow(color: Colors.black.withOpacity(0.55), blurRadius: 28, offset: const Offset(0, 16))],
+                      ),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(_radius + 4), child: Image.network(_current!.thumb, width: 270, height: 270, fit: BoxFit.cover)),
+                    ),
+                  ),
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                    Text(_current!.artist, maxLines: 1, style: const TextStyle(fontSize: 15, color: Colors.white70)),
+                  ])),
+                  IconButton(icon: Icon(_favs.any((x) => x.id == _current!.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _accent, size: 30), onPressed: () { _toggleFav(_current!); setModal(() {}); }),
+                ]),
+                StreamBuilder<Duration>(
+                  stream: p.positionStream,
+                  builder: (_, snap) {
+                    final pos = snap.data ?? Duration.zero;
+                    final tot = p.duration ?? Duration(milliseconds: _current!.durationMs);
   Widget _islandTile(IconData ico, String title, String sub, VoidCallback onTap) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
