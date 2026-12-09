@@ -113,24 +113,6 @@ Future<void> main() async {
 
 class ConvxApp extends StatelessWidget {
   const ConvxApp({super.key});
-  Widget _buildCustomArtwork(YTrack t, ConvxSettings s) {
-    final img = Image.network(t.cover, width: 270, height: 270, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 270, height: 270, color: Colors.white12));
-    if (s.artworkShape == 2) {
-      return RotationTransition(
-        turns: _vinylCtrl,
-        child: Stack(alignment: Alignment.center, children: [
-          Container(width: 276, height: 276, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white24, width: 3), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24)])),
-          ClipOval(child: img),
-          Container(width: 58, height: 58, decoration: BoxDecoration(color: const Color(0xFF14161A), shape: BoxShape.circle, border: Border.all(color: Colors.white30, width: 3))),
-        ]),
-      );
-    }
-    final rad = s.artworkShape == 3 ? 76.0 : s.coverRadius;
-    return Container(
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(rad), boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 28, offset: Offset(0, 12))]),
-      child: ClipRRect(borderRadius: BorderRadius.circular(rad), child: img),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -315,6 +297,7 @@ class ConvxShell extends StatefulWidget {
 class _ConvxShellState extends State<ConvxShell> with SingleTickerProviderStateMixin {
   int _tab = 0;
   bool _dockPressed = false, _waveLaunching = false;
+  double? _dragPillX;
   String _token = '', _uid = '', _login = 'Яндекс Музыка';
   List<YTrack> _liked = [], _chart = [], _history = [];
   List<YArtist> _artists = [];
@@ -961,9 +944,7 @@ class FullPlayerScreen extends StatefulWidget {
   State<FullPlayerScreen> createState() => _FullPlayerScreenState();
 }
 
-class _FullPlayerScreenState extends State<FullPlayerScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _vinylCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 14))..repeat();
-  @override void dispose() { _vinylCtrl.dispose(); _lyrCtrl.dispose(); super.dispose(); }
+class _FullPlayerScreenState extends State<FullPlayerScreen>
   final ScrollController _lyrCtrl = ScrollController();
   bool _showLyrics = false;
   double _vol = 0.85;
