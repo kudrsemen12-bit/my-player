@@ -1148,7 +1148,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                     Text(_fmt(dur), style: const TextStyle(color: Colors.white60, fontSize: 12)),
                                   ]),
                                 ]);
-cat << 'EOF' >> ~/my_player/lib/main.dart
                               },
                             ),
                             const SizedBox(height: 10),
