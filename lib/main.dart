@@ -542,7 +542,6 @@ class _MainScreenState extends State<MainScreen> {
                     final ratio = (dragRatio ?? (pos.inMilliseconds / maxMs)).clamp(0.0, 1.0);
                     return Column(children: [
                       if (_playerStyle == 1)
-cat << 'EOF' >> lib/main.dart
                         SoundCloudWave(progress: ratio, activeColor: _accent, onSeek: (r) { setModal(() => dragRatio = r); p.seek(Duration(milliseconds: (r * maxMs).toInt())); Future.delayed(const Duration(milliseconds: 220), () { if (ctx.mounted) setModal(() => dragRatio = null); }); })
                       else
                         LiquidGlassSlider(progress: ratio, accent: _accent, onChanged: (r) => setModal(() => dragRatio = r), onChangeEnd: (r) { p.seek(Duration(milliseconds: (r * maxMs).toInt())); setModal(() => dragRatio = null); }),
