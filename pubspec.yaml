@@ -1,7 +1,7 @@
 name: my_player
-description: Glass Music Convx Shader Engine
+description: Convx Glass Music
 publish_to: 'none'
-version: 8.0.0+1
+version: 9.0.0+1
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -14,6 +14,7 @@ dependencies:
   http: ^1.2.2
   crypto: ^3.0.5
   shared_preferences: ^2.3.2
+  webview_flutter: ^4.10.0
 
 flutter:
   uses-material-design: true
