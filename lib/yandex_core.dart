@@ -46,7 +46,7 @@ class YPlaylist {
 }
 
 class LyricLine {
-  int get timeMs => 0;
+  int get timeMs => time.inMilliseconds;
   final Duration time;
   final String text;
   LyricLine(this.time, this.text);

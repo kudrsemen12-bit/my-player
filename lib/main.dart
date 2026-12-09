@@ -132,6 +132,33 @@ class ConvxApp extends StatelessWidget {
   }
 }
 
+class _ConvxGlassPainter extends CustomPainter {
+  final double radius, refractAmount, refractHeight, chromatic, depth, glare;
+  final Color tint;
+  _ConvxGlassPainter({required this.radius, required this.refractAmount, required this.refractHeight, required this.chromatic, required this.depth, required this.glare, required this.tint});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (convxShaderProgram == null || size.isEmpty) return;
+    final sh = convxShaderProgram!.fragmentShader();
+    sh.setFloat(0, size.width);
+    sh.setFloat(1, size.height);
+    sh.setFloat(2, refractAmount);
+    sh.setFloat(3, refractHeight);
+    sh.setFloat(4, chromatic);
+    sh.setFloat(5, depth);
+    sh.setFloat(6, glare);
+    sh.setFloat(7, radius);
+    sh.setFloat(8, tint.red / 255.0);
+    sh.setFloat(9, tint.green / 255.0);
+    sh.setFloat(10, tint.blue / 255.0);
+    sh.setFloat(11, tint.opacity);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = sh);
+  }
+  @override
+  bool shouldRepaint(covariant _ConvxGlassPainter old) => true;
+}
+
 class LiquidGlass3D extends StatelessWidget {
   final Widget child;
   final double borderRadius;
@@ -148,34 +175,27 @@ class LiquidGlass3D extends StatelessWidget {
       listenable: ConvxSettings.instance,
       builder: (_, __) {
         final s = ConvxSettings.instance;
-        final tint = tintOverride ?? Colors.white.withOpacity(s.surfaceOpacity);
-        ui.ImageFilter filter = ui.ImageFilter.blur(sigmaX: s.blurRadius, sigmaY: s.blurRadius);
-        if (convxShaderProgram != null && ui.ImageFilter.isShaderFilterSupported) {
-          final sh = convxShaderProgram!.fragmentShader();
-          sh.setFloat(4, s.refractAmount * boost);
-          sh.setFloat(5, s.refractHeight * boost);
-          sh.setFloat(6, s.chromatic ? 1.35 * boost : 0.0);
-          sh.setFloat(7, s.depthEffect ? 1.25 * boost : 0.0);
-          sh.setFloat(8, s.highlightOpacity * boost);
-          sh.setFloat(9, borderRadius);
-          sh.setFloat(10, tint.red / 255.0);
-          sh.setFloat(11, tint.green / 255.0);
-          sh.setFloat(12, tint.blue / 255.0);
-          sh.setFloat(13, tint.opacity);
-          filter = ui.ImageFilter.compose(outer: ui.ImageFilter.shader(sh), inner: filter);
-        }
+        final clearFactor = boost > 1.05 ? 0.45 : 1.0; // Эффект Convx: капсула становится прозрачнее при нажатии
+        final tint = (tintOverride ?? Colors.white.withOpacity(s.surfaceOpacity)).withOpacity(((tintOverride?.opacity ?? s.surfaceOpacity) * clearFactor).clamp(0.02, 0.85));
         return ClipRRect(
           borderRadius: BorderRadius.circular(borderRadius),
           child: BackdropFilter(
-            filter: filter,
-            child: Container(
-              padding: padding,
-              decoration: BoxDecoration(
-                color: tint, borderRadius: BorderRadius.circular(borderRadius),
-                border: Border.all(color: Colors.white.withOpacity((0.18 + s.highlightOpacity * 0.25).clamp(0.1, 0.7)), width: 1.15),
-                boxShadow: s.depthEffect ? [BoxShadow(color: Colors.black.withOpacity(0.35), blurRadius: 22, offset: const Offset(0, 10))] : null,
+            filter: ui.ImageFilter.blur(sigmaX: s.blurRadius, sigmaY: s.blurRadius),
+            child: CustomPaint(
+              painter: _ConvxGlassPainter(
+                radius: borderRadius, refractAmount: s.refractAmount * boost, refractHeight: s.refractHeight * boost,
+                chromatic: s.chromatic ? 1.35 * boost : 0.0, depth: s.depthEffect ? 1.25 * boost : 0.0,
+                glare: s.highlightOpacity * boost, tint: tint,
               ),
-              child: child,
+              child: Container(
+                padding: padding,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  border: Border.all(color: Colors.white.withOpacity((0.16 + s.highlightOpacity * 0.28).clamp(0.1, 0.75)), width: 1.1),
+                  boxShadow: s.depthEffect ? [BoxShadow(color: Colors.black.withOpacity(0.32), blurRadius: 20, offset: const Offset(0, 8))] : null,
+                ),
+                child: child,
+              ),
             ),
           ),
         );
