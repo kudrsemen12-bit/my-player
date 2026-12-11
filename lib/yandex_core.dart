@@ -55,6 +55,7 @@ class LyricLine {
 class YandexApi {
   static String token = '';
   static String uid = '';
+  static String lastAudioError = '';
   static String userName = '';
   static bool highQuality = true;
   static Map<String, String> get _h => {'Authorization': 'OAuth $token', 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'User-Agent': 'Yandex-Music-Android/24023621'};
@@ -76,7 +77,7 @@ class YandexApi {
   static Future<String?> getDirectAudioUrl(String trackId) async {
     try {
       final ts = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
-      final paramStr = "${ts}${trackId}mp3aac";
+      final paramStr = "${ts}${trackId}mp3";
       final key = utf8.encode("p93jhgh689SBReK6ghtw62");
       final sign = base64Encode(Hmac(sha256, key).convert(utf8.encode(paramStr)).bytes);
       final resInfo = await http.get(
@@ -84,7 +85,7 @@ class YandexApi {
           "ts": ts,
           "trackId": trackId,
           "quality": highQuality ? "hq" : "nq",
-          "codecs": "mp3,aac",
+          "codecs": "mp3",
           "transports": "raw",
           "sign": sign,
         }),
@@ -274,7 +275,18 @@ class YandexAudioHandler extends BaseAudioHandler with SeekHandler {
     if (newQueue != null) { queueList = newQueue; curIdx = index; }
     mediaItem.add(MediaItem(id: item.id, title: item.title, artist: item.artist, artUri: Uri.parse(item.thumb), duration: Duration(milliseconds: item.durationMs)));
     final url = await YandexApi.getDirectAudioUrl(item.id);
-    if (url != null) { await player.setUrl(url, headers: {'User-Agent': 'Yandex-Music-Android/24023621'}); player.play(); }
+    if (url != null) {
+      try {
+        lastAudioError = 'Загрузка MP3...';
+        await player.setUrl(url);
+        lastAudioError = '';
+        await player.play();
+      } catch (e) {
+        lastAudioError = 'Err: $e';
+      }
+    } else {
+      lastAudioError = 'API: ссылка пустая (null)';
+    }
   }
 
   @override Future<void> play() => player.play();

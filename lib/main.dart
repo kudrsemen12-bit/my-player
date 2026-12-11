@@ -1211,7 +1211,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> with SingleTickerPr
                                   Row(children: [
                                     Text(_fmt(pos.inMilliseconds), style: const TextStyle(color: Colors.white60, fontSize: 12)),
                                     const Spacer(),
-                                    Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(12)), child: Text(s.hqAudio ? '✦ 320 KBPS' : '✦ AUTO', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white70))),
+                                    Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(12)), child: Text(s.hqAudio ? '✦ ${YandexApi.lastAudioError.isNotEmpty ? YandexApi.lastAudioError : '320 KBPS'}' : '✦ AUTO', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white70))),
                                     const Spacer(),
                                     Text(_fmt(dur), style: const TextStyle(color: Colors.white60, fontSize: 12)),
                                   ]),
