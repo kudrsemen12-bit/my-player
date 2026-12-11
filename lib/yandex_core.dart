@@ -57,7 +57,7 @@ class YandexApi {
   static String uid = '';
   static String userName = '';
   static bool highQuality = true;
-  static Map<String, String> get _h => {'Authorization': 'OAuth $token', 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'User-Agent': 'Yandex-Music-API'};
+  static Map<String, String> get _h => {'Authorization': 'OAuth $token', 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023621', 'User-Agent': 'Yandex-Music-Android/24023621'};
   static Uri _u(String path, [Map<String, String>? q]) => Uri.https('api.music.yandex.net', path, q);
 
   static Future<bool> initAccount(String t) async {
@@ -74,15 +74,56 @@ class YandexApi {
   }
 
   static Future<String?> getDirectAudioUrl(String trackId) async {
-    final res = await http.get(_u('/tracks/$trackId/download-info'), headers: _h);
-    if (res.statusCode != 200) return null;
-    final list = (jsonDecode(utf8.decode(res.bodyBytes))['result'] as List?) ?? [];
-    if (list.isEmpty) return null;
-    list.sort((a, b) => ((b['bitrateInKbps'] as num?) ?? 0).compareTo((a['bitrateInKbps'] as num?) ?? 0));
-    final chosen = highQuality ? list.first : list.last;
-    final xml = jsonDecode(utf8.decode((await http.get(Uri.parse('${chosen['downloadInfoUrl']}&format=json'), headers: _h)).bodyBytes));
-    final sign = md5.convert(utf8.encode('XGRlBW9FXlekgbPrRHuSiA${xml['path'].substring(1)}${xml['s']}')).toString();
-    return 'https://${xml['host']}/get-mp3/$sign/${xml['ts']}${xml['path']}';
+    try {
+      final ts = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
+      final paramStr = "${ts}${trackId}mp3aac";
+      final key = utf8.encode("p93jhgh689SBReK6ghtw62");
+      final sign = base64Encode(Hmac(sha256, key).convert(utf8.encode(paramStr)).bytes);
+      final resInfo = await http.get(
+        Uri.https("api.music.yandex.net", "/get-file-info", {
+          "ts": ts,
+          "trackId": trackId,
+          "quality": highQuality ? "hq" : "nq",
+          "codecs": "mp3,aac",
+          "transports": "raw",
+          "sign": sign,
+        }),
+        headers: _h,
+      );
+      if (resInfo.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(resInfo.bodyBytes));
+        final info = data["result"]?["downloadInfo"];
+        if (info != null) {
+          if (info["url"] != null && info["url"].toString().isNotEmpty) {
+            return info["url"].toString();
+          }
+          final urls = info["urls"] as List?;
+          if (urls != null && urls.isNotEmpty) {
+            return urls.first.toString();
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint("get-file-info err: $e");
+    }
+
+    try {
+      final res = await http.get(_u("/tracks/$trackId/download-info"), headers: _h);
+      if (res.statusCode != 200) return null;
+      final list = (jsonDecode(utf8.decode(res.bodyBytes))["result"] as List?) ?? [];
+      if (list.isEmpty) return null;
+      final mp3List = list.where((e) => e["codec"] == "mp3").toList();
+      final target = mp3List.isNotEmpty ? mp3List : list;
+      target.sort((a, b) => ((b["bitrateInKbps"] as num?) ?? 0).compareTo((a["bitrateInKbps"] as num?) ?? 0));
+      final chosen = highQuality ? target.first : target.last;
+      final xml = utf8.decode((await http.get(Uri.parse("${chosen["downloadInfoUrl"]}&format=json"), headers: _h)).bodyBytes);
+      final j = jsonDecode(xml);
+      final sign = md5.convert(utf8.encode("XGRlBW9FXlekgbPrRHuSiA${j["path"].substring(1)}${j["s"]}")).toString();
+      return "https://${j["host"]}/get-mp3/$sign/${j["ts"]}${j["path"]}";
+    } catch (e) {
+      debugPrint("download-info err: $e");
+      return null;
+    }
   }
 
   static final Set<String> _sessionPlayedIds = {};
@@ -233,7 +274,7 @@ class YandexAudioHandler extends BaseAudioHandler with SeekHandler {
     if (newQueue != null) { queueList = newQueue; curIdx = index; }
     mediaItem.add(MediaItem(id: item.id, title: item.title, artist: item.artist, artUri: Uri.parse(item.thumb), duration: Duration(milliseconds: item.durationMs)));
     final url = await YandexApi.getDirectAudioUrl(item.id);
-    if (url != null) { await player.setUrl(url, headers: {'User-Agent': 'Yandex-Music-API'}); player.play(); }
+    if (url != null) { await player.setUrl(url, headers: {'User-Agent': 'Yandex-Music-Android/24023621'}); player.play(); }
   }
 
   @override Future<void> play() => player.play();
